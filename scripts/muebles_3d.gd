@@ -12,6 +12,14 @@ const INK=Color("2b2d45")
 const LEAF=Color("4fb477")
 const LEAF_DARK=Color("2f8f63")
 const CREAM=Color("e9dcc0")
+const PAPER=Color("f5efdf")
+const PUTTY=Color("b5aa8c")
+const MINT=Color("72f0cd")
+# Ancho y fondo que ocupa cada mueble al chocar. El resto ocupa casi toda su casilla.
+const FEET={"nexo_mesa":Vector2(1.3,0.7),"soporte":Vector2(1.3,0.7),"nexo_jardin":Vector2(1.3,0.7),
+	"nexo_biblio":Vector2(1.1,0.45),"nexo_butaca":Vector2(0.95,0.9),"nexo_cafe":Vector2(1.25,0.65),
+	"nexo_copias":Vector2(0.95,0.75),"nexo_recepcion":Vector2(1.5,0.85),"nexo_turnos":Vector2(0.6,0.5),
+	"cajas":Vector2(1.05,0.75),"gerencia":Vector2(1.5,0.8),"reunion":Vector2(1.5,1.3)}
 # Mallas y materiales compartidos: Godot dibuja juntos los que se repiten.
 static var _boxes:Dictionary={}
 static var _paints:Dictionary={}
@@ -45,6 +53,15 @@ static func make(asset:String) -> Node3D:
 		"nexo_mesa":oak_desk(root)
 		"soporte":tech_desk(root)
 		"nexo_jardin":planter(root)
+		"nexo_recepcion":reception(root)
+		"nexo_biblio":bookcase(root)
+		"nexo_butaca":armchair(root)
+		"nexo_cafe":coffee(root)
+		"nexo_turnos":kiosk(root)
+		"nexo_copias":copier(root)
+		"cajas":boxes(root)
+		"gerencia":executive(root)
+		"reunion":meeting(root)
 		"planta":pot(root,Vector3.ZERO,1.0)
 		"puerta":door(root)
 		"muro_izq":wall(root,false,false)
@@ -143,6 +160,235 @@ static func door(root:Node3D) -> void:
 	box(root,Vector3(1.0,0.08,0.12),Vector3(0,1.5,0),INK)
 	box(root,Vector3(0.84,1.46,0.07),Vector3(0,0.73,0),Color("3f7f8c"))
 	box(root,Vector3(0.06,0.06,0.06),Vector3(0.3,0.72,0.06),Color("ffcb71"))
+
+# Pieza que brilla sola: pantallas y luces de estado.
+static func lit(parent:Node3D,size:Vector3,at:Vector3,color:Color) -> void:
+	var key:="lit"+color.to_html()
+	if not _paints.has(key):
+		var m:=StandardMaterial3D.new()
+		m.albedo_color=color
+		m.emission_enabled=true
+		m.emission=color
+		m.emission_energy_multiplier=0.7
+		_paints[key]=m
+	box(parent,size,at,color).material_override=_paints[key]
+
+static func cup(root:Node3D,at:Vector3,color:Color) -> void:
+	box(root,Vector3(0.08,0.1,0.08),at+Vector3(0,0.05,0),color)
+	box(root,Vector3(0.06,0.005,0.06),at+Vector3(0,0.101,0),Color("4a3024"))
+	box(root,Vector3(0.03,0.05,0.015),at+Vector3(0.053,0.05,0),color)
+
+static func reception(root:Node3D) -> void:
+	box(root,Vector3(1.5,0.08,0.66),Vector3(0,0.05,-0.02),INK)
+	box(root,Vector3(1.54,0.7,0.1),Vector3(0,0.42,0.33),GREEN)
+	for x in [-0.72,0.72]:box(root,Vector3(0.1,0.7,0.7),Vector3(x,0.42,0),GREEN_DARK)
+	# Listones del frente y placa.
+	for i in 12:box(root,Vector3(0.035,0.66,0.02),Vector3(-0.715+i*0.13,0.42,0.39),Color("63c9a6"))
+	box(root,Vector3(0.5,0.24,0.025),Vector3(0,0.47,0.405),CREAM)
+	box(root,Vector3(0.43,0.17,0.025),Vector3(0,0.47,0.412),GREEN)
+	box(root,Vector3(0.28,0.03,0.025),Vector3(0,0.49,0.418),CREAM)
+	box(root,Vector3(0.18,0.02,0.025),Vector3(0,0.44,0.418),CREAM)
+	# Mesa de trabajo y mostrador alto hacia el público.
+	box(root,Vector3(1.58,0.06,0.78),Vector3(0,0.79,0),OAK)
+	box(root,Vector3(1.5,0.2,0.08),Vector3(0,0.91,0.3),PUTTY)
+	box(root,Vector3(1.6,0.05,0.28),Vector3(0,1.03,0.32),OAK)
+	box(root,Vector3(1.6,0.02,0.02),Vector3(0,1.0,0.45),OAK_DARK)
+	# Por dentro, cajonera y el puesto de Inés.
+	box(root,Vector3(0.4,0.6,0.5),Vector3(-0.45,0.43,-0.08),OAK_DARK)
+	for i in 3:box(root,Vector3(0.12,0.02,0.02),Vector3(-0.45,0.25+i*0.18,-0.34),CREAM)
+	monitor(root,Vector3(0.3,0.82,0.05),PI)
+	keyboard(root,Vector3(0.3,0.835,-0.22))
+	# Folletos, timbre y lapicero.
+	for i in 3:box(root,Vector3(0.15,0.012,0.2),Vector3(-0.5+i*0.01,1.06+i*0.012,0.32),[PAPER,Color("8fd6bd"),PAPER][i]).rotation.y=0.15*i
+	box(root,Vector3(0.1,0.02,0.1),Vector3(0.08,1.065,0.33),INK)
+	box(root,Vector3(0.07,0.035,0.07),Vector3(0.08,1.09,0.33),Color("ffcb71"),0.3)
+	box(root,Vector3(0.07,0.1,0.07),Vector3(0.6,1.105,0.3),GREEN_DARK)
+	for i in 3:box(root,Vector3(0.012,0.12,0.012),Vector3(0.58+i*0.02,1.19,0.29+0.01*i),[Color("e8684a"),INK,Color("4d82c4")][i]).rotation.z=0.12*(1-i)
+
+static func bookcase(root:Node3D) -> void:
+	var tall:=1.66
+	box(root,Vector3(1.1,tall,0.03),Vector3(0,tall/2,-0.185),OAK_DARK)
+	for x in [-0.53,0.53]:box(root,Vector3(0.05,tall,0.4),Vector3(x,tall/2,0),OAK)
+	box(root,Vector3(1.14,0.05,0.43),Vector3(0,tall+0.02,0),OAK)
+	box(root,Vector3(1.02,0.1,0.36),Vector3(0,0.05,0),OAK_DARK)
+	var colors:=[GREEN,Color("d9574f"),Color("bcd4bd"),CREAM,Color("3f6fa3"),GREEN_DARK]
+	for s in 4:
+		var y:=0.12+s*0.39
+		box(root,Vector3(1.02,0.03,0.37),Vector3(0,y,0),OAK)
+		var x:=-0.47
+		var n:=s*5
+		while x<0.44:
+			n+=1
+			# En cada estante queda un hueco con algo distinto.
+			if s==1 and x>0.1 and x<0.2:
+				box(root,Vector3(0.24,0.2,0.2),Vector3(0.28,y+0.115,0.02),CREAM)
+				box(root,Vector3(0.12,0.05,0.01),Vector3(0.28,y+0.13,0.125),INK)
+				break
+			if s==2 and x>-0.1 and x<0.0:
+				pot(root,Vector3(0.05,y+0.015,0.03),0.38)
+				x=0.16
+			var h:float=[0.28,0.25,0.3,0.26][n*7%4]
+			var w:float=[0.05,0.065,0.08][n*5%3]
+			box(root,Vector3(w,h,0.24),Vector3(x+w/2,y+0.015+h/2,0.02),colors[n*11%6 if n%2 else n%6])
+			box(root,Vector3(w*0.7,0.03,0.005),Vector3(x+w/2,y+0.015+h*0.7,0.142),PAPER)
+			x+=w+0.004
+	# Cajas de archivo encima.
+	box(root,Vector3(0.34,0.18,0.28),Vector3(-0.28,tall+0.135,0),PUTTY)
+	box(root,Vector3(0.1,0.05,0.01),Vector3(-0.28,tall+0.14,0.143),PAPER)
+
+static func armchair(root:Node3D) -> void:
+	var cloth:=Color("35a67f")
+	var soft:=Color("57cfa3")
+	for x in [-0.36,0.36]:
+		for z in [-0.32,0.32]:box(root,Vector3(0.07,0.1,0.07),Vector3(x,0.05,z),INK)
+	box(root,Vector3(0.9,0.2,0.84),Vector3(0,0.19,0),GREEN)
+	box(root,Vector3(0.6,0.14,0.62),Vector3(0,0.36,0.09),soft)
+	box(root,Vector3(0.58,0.02,0.02),Vector3(0,0.3,0.405),GREEN_DARK)
+	var back:=box(root,Vector3(0.88,0.62,0.18),Vector3(0,0.6,-0.34),cloth)
+	back.rotation.x=-0.1
+	var pad:=box(root,Vector3(0.58,0.42,0.1),Vector3(0,0.62,-0.23),soft)
+	pad.rotation.x=-0.1
+	for x in [-0.4,0.4]:
+		box(root,Vector3(0.14,0.34,0.76),Vector3(x,0.4,0.03),GREEN)
+		box(root,Vector3(0.18,0.045,0.8),Vector3(x,0.59,0.03),OAK)
+	var cushion:=box(root,Vector3(0.3,0.28,0.1),Vector3(0.1,0.56,-0.1),CREAM)
+	cushion.rotation=Vector3(-0.3,0,0.12)
+
+static func coffee(root:Node3D) -> void:
+	box(root,Vector3(1.16,0.08,0.52),Vector3(0,0.04,-0.02),INK)
+	box(root,Vector3(1.22,0.74,0.58),Vector3(0,0.45,0),GREEN)
+	for x in [-0.3,0.3]:
+		box(root,Vector3(0.56,0.62,0.02),Vector3(x,0.46,0.295),Color("38a37f"))
+		box(root,Vector3(0.025,0.14,0.025),Vector3(x-signf(x)*0.2,0.6,0.315),CREAM)
+	box(root,Vector3(1.3,0.06,0.66),Vector3(0,0.85,0),OAK)
+	# Cafetera con sus dos salidas.
+	box(root,Vector3(0.46,0.5,0.1),Vector3(-0.28,1.13,-0.18),CREAM)
+	box(root,Vector3(0.46,0.16,0.36),Vector3(-0.28,1.31,-0.05),CREAM)
+	box(root,Vector3(0.46,0.05,0.36),Vector3(-0.28,0.905,-0.05),INK)
+	box(root,Vector3(0.4,0.29,0.02),Vector3(-0.28,1.08,-0.125),INK)
+	lit(root,Vector3(0.2,0.05,0.01),Vector3(-0.32,1.33,0.135),MINT)
+	box(root,Vector3(0.04,0.04,0.015),Vector3(-0.12,1.33,0.135),Color("e8684a"))
+	for x in [-0.36,-0.2]:box(root,Vector3(0.04,0.06,0.06),Vector3(x,1.2,0.04),Color("8e9ab5"),0.3)
+	cup(root,Vector3(-0.36,0.93,0.04),PAPER)
+	# Azúcar, vasos apilados y una taza olvidada.
+	box(root,Vector3(0.26,0.2,0.2),Vector3(0.32,0.98,-0.12),PUTTY)
+	box(root,Vector3(0.28,0.03,0.22),Vector3(0.32,1.09,-0.12),OAK_DARK)
+	for i in 4:box(root,Vector3(0.085-0.004*(i%2),0.05,0.085-0.004*(i%2)),Vector3(0.08,0.905+i*0.05,-0.15),PAPER)
+	cup(root,Vector3(0.45,0.88,0.15),Color("e8684a"))
+
+# Dígito de siete segmentos hecho con barras.
+static func digit(root:Node3D,at:Vector3,number:int,color:Color) -> void:
+	var on:String=["abcdef","bc","abged","abgcd","fgbc","afgcd","afgedc","abc","abcdefg","abcdfg"][number]
+	var bars:={"a":[0,0.11,true],"g":[0,0,true],"d":[0,-0.11,true],"b":[0.05,0.055,false],"c":[0.05,-0.055,false],"f":[-0.05,0.055,false],"e":[-0.05,-0.055,false]}
+	for name in on:
+		var b:Array=bars[name]
+		lit(root,Vector3(0.1,0.025,0.012) if b[2] else Vector3(0.025,0.1,0.012),at+Vector3(b[0],b[1],0),color)
+
+static func kiosk(root:Node3D) -> void:
+	box(root,Vector3(0.6,0.07,0.52),Vector3(0,0.035,0),GREEN)
+	box(root,Vector3(0.52,0.02,0.44),Vector3(0,0.08,0),GREEN_DARK)
+	box(root,Vector3(0.32,0.72,0.26),Vector3(0,0.45,0),PUTTY)
+	box(root,Vector3(0.24,0.5,0.01),Vector3(0,0.42,0.133),CREAM)
+	box(root,Vector3(0.52,0.5,0.34),Vector3(0,1.05,0),GREEN)
+	box(root,Vector3(0.54,0.04,0.36),Vector3(0,1.31,0),Color("35a67f"))
+	box(root,Vector3(0.43,0.34,0.02),Vector3(0,1.08,0.17),INK,0.4)
+	digit(root,Vector3(-0.09,1.09,0.184),2,MINT)
+	digit(root,Vector3(0.09,1.09,0.184),7,MINT)
+	# Ranura con el papelito del turno.
+	box(root,Vector3(0.24,0.03,0.05),Vector3(0,0.85,0.17),INK)
+	var slip:=box(root,Vector3(0.14,0.008,0.14),Vector3(0,0.835,0.24),PAPER)
+	slip.rotation.x=0.35
+	# Por detrás, rejilla y cable.
+	for i in 4:box(root,Vector3(0.3,0.015,0.01),Vector3(0,0.95+i*0.06,-0.173),GREEN_DARK)
+	box(root,Vector3(0.03,0.8,0.03),Vector3(0.08,0.45,-0.14),INK)
+
+static func copier(root:Node3D) -> void:
+	for x in [-0.36,0.36]:
+		for z in [-0.26,0.26]:box(root,Vector3(0.08,0.06,0.08),Vector3(x,0.03,z),INK)
+	box(root,Vector3(0.9,0.56,0.68),Vector3(0,0.34,0),PUTTY)
+	for i in 2:
+		box(root,Vector3(0.8,0.2,0.02),Vector3(0,0.2+i*0.24,0.345),Color("c9bfa3"))
+		box(root,Vector3(0.3,0.03,0.025),Vector3(0,0.26+i*0.24,0.352),INK)
+	# Hueco de salida con copias recién hechas.
+	box(root,Vector3(0.9,0.18,0.5),Vector3(0,0.71,-0.09),PUTTY)
+	box(root,Vector3(0.66,0.14,0.02),Vector3(-0.08,0.72,0.165),INK)
+	for i in 3:box(root,Vector3(0.36,0.008,0.3),Vector3(-0.1+i*0.01,0.63+i*0.009,0.2),PAPER).rotation.y=0.04*i
+	box(root,Vector3(0.94,0.1,0.72),Vector3(0,0.85,0),GREEN)
+	box(root,Vector3(0.3,0.03,0.14),Vector3(0.28,0.905,0.28),INK)
+	lit(root,Vector3(0.12,0.01,0.08),Vector3(0.22,0.924,0.28),MINT)
+	for i in 3:box(root,Vector3(0.025,0.01,0.025),Vector3(0.33+i*0.035,0.924,0.28),[Color("57cfa3"),CREAM,Color("e8684a")][i])
+	# Tapa con alimentador de hojas.
+	box(root,Vector3(0.84,0.1,0.5),Vector3(-0.02,0.95,-0.08),CREAM)
+	box(root,Vector3(0.3,0.08,0.44),Vector3(-0.26,1.03,-0.08),PUTTY)
+	var feed:=box(root,Vector3(0.38,0.015,0.34),Vector3(0.06,1.06,-0.08),PAPER)
+	feed.rotation.z=0.18
+
+static func carton(root:Node3D,size:Vector3,at:Vector3,turn:float) -> void:
+	var group:=Node3D.new()
+	group.position=at
+	group.rotation.y=turn
+	root.add_child(group)
+	box(group,size,Vector3(0,size.y/2,0),Color("b98a5c"))
+	box(group,Vector3(size.x+0.01,0.01,size.z+0.01),Vector3(0,size.y,0),Color("d3a273"))
+	box(group,Vector3(size.x+0.016,0.012,0.08),Vector3(0,size.y+0.004,0),Color("f2cf85"))
+	for x in [-1,1]:box(group,Vector3(0.008,0.12,0.08),Vector3(x*(size.x/2+0.003),size.y-0.06,0),Color("f2cf85"))
+	box(group,Vector3(0.16,0.11,0.006),Vector3(size.x*0.2,size.y*0.55,size.z/2+0.003),PAPER)
+	box(group,Vector3(0.1,0.015,0.008),Vector3(size.x*0.2,size.y*0.57,size.z/2+0.004),INK)
+
+static func boxes(root:Node3D) -> void:
+	carton(root,Vector3(0.54,0.42,0.6),Vector3(-0.26,0,-0.02),0.03)
+	carton(root,Vector3(0.44,0.36,0.5),Vector3(0.29,0,0.04),-0.06)
+	carton(root,Vector3(0.48,0.34,0.5),Vector3(-0.25,0.43,-0.03),-0.1)
+	carton(root,Vector3(0.28,0.2,0.3),Vector3(0.28,0.37,0),0.3)
+
+static func chair(root:Node3D,at:Vector3,turn:float) -> void:
+	var group:=Node3D.new()
+	group.position=at
+	group.rotation.y=turn
+	root.add_child(group)
+	legs(group,0.42,0.42,0.42,INK)
+	box(group,Vector3(0.42,0.06,0.42),Vector3(0,0.45,0),Color("35a67f"))
+	for x in [-0.17,0.17]:box(group,Vector3(0.04,0.42,0.04),Vector3(x,0.68,-0.19),INK)
+	box(group,Vector3(0.42,0.24,0.05),Vector3(0,0.8,-0.19),Color("35a67f"))
+
+static func meeting(root:Node3D) -> void:
+	legs(root,1.5,0.86,0.66,INK)
+	box(root,Vector3(1.5,0.07,0.86),Vector3(0,0.7,0),Color("dcb488"))
+	box(root,Vector3(1.4,0.05,0.76),Vector3(0,0.65,0),Color("a8825d"))
+	chair(root,Vector3(-0.3,0,-0.5),0.0)
+	chair(root,Vector3(0.34,0,0.5),PI+0.12)
+	for side in [-1,1]:
+		var sheet:=Vector3(side*0.34,0.742,side*0.16)
+		box(root,Vector3(0.24,0.01,0.32),sheet,PAPER).rotation.y=side*0.12
+		for i in 4:box(root,Vector3(0.15,0.004,0.012),sheet+Vector3(0,0.006,-0.08+i*0.045),Color("8e9ab5")).rotation.y=side*0.12
+		box(root,Vector3(0.14,0.012,0.012),sheet+Vector3(side*0.17,0,0),INK).rotation.y=1.2
+	cup(root,Vector3(0,0.735,-0.05),Color("35a67f"))
+	cup(root,Vector3(-0.58,0.735,0.2),PAPER)
+
+static func executive(root:Node3D) -> void:
+	var wood:=Color("b06f4a")
+	var dark:=Color("7e4b33")
+	box(root,Vector3(1.6,0.08,0.86),Vector3(0,0.7,0),Color("c47f57"))
+	box(root,Vector3(1.6,0.03,0.03),Vector3(0,0.65,0.41),dark)
+	for x in [-0.54,0.54]:
+		box(root,Vector3(0.42,0.6,0.72),Vector3(x,0.36,0),wood)
+		box(root,Vector3(0.44,0.06,0.74),Vector3(x,0.03,0),INK)
+		for i in 3:
+			box(root,Vector3(0.36,0.16,0.02),Vector3(x,0.16+i*0.19,0.365),dark)
+			box(root,Vector3(0.1,0.02,0.025),Vector3(x,0.18+i*0.19,0.38),Color("ffcb71"),0.3)
+	box(root,Vector3(0.68,0.45,0.04),Vector3(0,0.43,-0.3),dark)
+	box(root,Vector3(0.62,0.008,0.34),Vector3(-0.05,0.744,0.2),Color("2f4a45"))
+	monitor(root,Vector3(0,0.74,-0.2),0.08)
+	keyboard(root,Vector3(-0.08,0.765,0.2))
+	box(root,Vector3(0.08,0.03,0.11),Vector3(0.24,0.765,0.2),CREAM)
+	cup(root,Vector3(0.6,0.74,0.1),Color("d9574f"))
+	# Lámpara de escritorio y portarretratos.
+	box(root,Vector3(0.14,0.02,0.14),Vector3(-0.64,0.75,-0.22),INK)
+	box(root,Vector3(0.025,0.34,0.025),Vector3(-0.64,0.92,-0.22),Color("ffcb71"),0.3)
+	box(root,Vector3(0.24,0.1,0.14),Vector3(-0.58,1.12,-0.22),GREEN)
+	lit(root,Vector3(0.18,0.01,0.1),Vector3(-0.58,1.066,-0.22),Color("ffe9b8"))
+	var photo:=box(root,Vector3(0.17,0.14,0.015),Vector3(0.58,0.81,-0.24),Color("ffcb71"))
+	photo.rotation=Vector3(-0.2,-0.3,0)
 
 # Panel de una casilla. Los de «der» corren a lo largo de Z.
 static func wall(root:Node3D,turned:bool,window:bool) -> void:

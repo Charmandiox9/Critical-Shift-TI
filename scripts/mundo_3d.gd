@@ -319,7 +319,9 @@ func _add_piece(asset:String,c:Vector2i,is_wall:bool) -> void:
 		if c==plan.center(plan.zone(c))+Vector2i(1-half,1-half):
 			model.scale.x=0.57
 			model.position=Vector3(0.215,0,0) if along_x else Vector3(0,0,0.215)
-	else:_hit(body,Vector3(1.3,1.0,0.7) if asset in ["nexo_mesa","soporte","nexo_jardin"] else Vector3(0.9,1.0,0.9))
+	else:
+		var foot:Vector2=Props.FEET.get(asset,Vector2(0.9,0.9))
+		_hit(body,Vector3(foot.x,1.0,foot.y))
 
 func _fade(wall:Node3D,amount:float) -> void:
 	if wall.get_meta("fade",0.0)==amount:return
