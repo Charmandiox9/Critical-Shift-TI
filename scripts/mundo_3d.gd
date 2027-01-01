@@ -8,6 +8,9 @@ const Floor=preload("res://assets/oficina/suelo_3d.gdshader")
 const BASE="res://assets/oficina/"
 const Persona=preload("res://scripts/persona_3d.gd")
 const Mirror=preload("res://scripts/espejo.gd")
+const Decorado=preload("res://scripts/decorado.gd")
+const Life=preload("res://scripts/vida.gd")
+const Tools=preload("res://scripts/herramientas_3d.gd")
 const TINTS=["93a9c4","e6b07c","cfdbe2","64749a","e4dfd2","93c4b0","cbd8dc","d99a70"]
 # Una casilla son 32 px en horizontal con la cámara a 45°: a esta escala el pixel art calza exacto.
 const PIXEL=1.0/45.2548
@@ -33,9 +36,15 @@ var _people:Dictionary={}
 var _walls:Array[Node3D]=[]
 var _guest:Node3D
 var _guest_home:=Vector3.ZERO
+var _life:=Life.new()
+var _holding:=-1
+# Lo que ocupa el piso, en metros: por ahí no caminan las personas.
+var blocks:Array[Rect2]=[]
 
 func _ready() -> void:
 	_light()
+	_life.setup(self)
+	add_child(_life)
 	add_child(_player)
 	_player.motion_mode=CharacterBody3D.MOTION_MODE_FLOATING
 	_hit(_player,Vector3(0.36,1.0,0.36))
@@ -118,6 +127,8 @@ func _soften(sun:DirectionalLight3D) -> void:
 
 func build(new_plan) -> void:
 	plan=new_plan
+	_life.reset()
+	blocks.clear()
 	_gear.clear()
 	_alarms.clear()
 	_people.clear()
@@ -131,6 +142,7 @@ func build(new_plan) -> void:
 	_add_floor()
 	for piece in plan.pieces():_add_piece(piece[0],piece[1],piece[2])
 	for room in plan.firm().rooms.size():
+		if plan.is_open(room):_decorate(room)
 		if plan.staff(room)>0 and plan.is_open(room):_add_person(plan.staff(room),plan.staff_cell(room))
 	# Lámpara cálida sobre Soporte TI.
 	var lamp:=OmniLight3D.new()
@@ -206,7 +218,6 @@ func where() -> Vector2:
 	return Vector2(_player.position.x,_player.position.z)
 
 func refresh() -> void:
-	_watch()
 	# Las paredes entre la cámara y Alex se aclaran.
 	for wall in _walls:
 		var gap:=wall.position-_player.position
@@ -281,6 +292,7 @@ func has_person(id:int) -> bool:
 
 func bring(id:int,c:Vector2i) -> void:
 	send_back()
+	_life.summon(id)
 	_guest=_people[id]
 	_guest_home=_guest.position
 	_guest.position=_point(c)
@@ -308,6 +320,53 @@ func _hit(body:PhysicsBody3D,area:Vector3) -> void:
 	shape.shape.size=area
 	shape.position.y=area.y/2
 	body.add_child(shape)
+
+# Muebles y adornos propios de cada tipo de sala.
+func _decorate(room:int,solid:=true) -> void:
+	for piece in Decorado.of(plan,room):
+		var kind:String=piece[0]
+		var model:=Props.make(kind)
+		var at:=Vector3(piece[1].x,_hang_height(kind),piece[1].y)
+		if at.y<0:continue
+		if piece[3]==Vector2.ZERO or not solid:
+			model.position=at
+			model.rotation.y=piece[2]
+			# En las sedes de salas más anchas el tapete y las líneas también crecen.
+			if kind.begins_with("t_") and plan.firm().size_cells>10:model.scale=Vector3(1.35,1,1.35)
+			_props.add_child(model)
+			# Lo colgado se aclara junto con su pared.
+			if kind.begins_with("w_"):_walls.append(model)
+			continue
+		var body:=StaticBody3D.new()
+		_props.add_child(body)
+		body.position=at
+		body.rotation.y=piece[2]
+		body.add_child(model)
+		var size:Vector2=piece[3]
+		_hit(body,Vector3(size.x,1.0,size.y))
+		_block(at,size if absf(sin(piece[2]))<0.5 else Vector2(size.y,size.x))
+
+# Altura del centro de un adorno. Aquí las paredes miden 1,5: el reloj no cabe.
+func _hang_height(kind:String) -> float:
+	if not kind.begins_with("w_"):return 0.0
+	return -1.0 if kind.begins_with("w_reloj") else 0.95
+
+func _block(at:Vector3,size:Vector2) -> void:
+	blocks.append(Rect2(Vector2(at.x,at.z)-size/2,size))
+
+# Herramienta que Alex lleva en la mano.
+func hold(i:int) -> void:
+	if i==_holding:return
+	_holding=i
+	_alex.hold(Tools.tool(i,true) if i>=0 else null)
+
+# Si se ve un punto sobre alguien, para mostrar lo que dice.
+func sees(at:Vector3,_person:Node3D) -> bool:
+	return get_viewport().get_visible_rect().grow(-20).has_point(_camera.unproject_position(at))
+
+# Casillas donde está la gente, para el mapa.
+func crowd() -> Array:
+	return _people.values().map(func(holder):return Vector2(holder.position.x,holder.position.z))
 
 func _floor_kind(c:Vector2i) -> int:
 	return plan.floor_kind(c)
@@ -354,6 +413,7 @@ func _add_piece(asset:String,c:Vector2i,is_wall:bool) -> void:
 	if is_wall:
 		var along_x:bool=asset.ends_with("izq")
 		_hit(body,Vector3(1.0,1.5,0.3) if along_x else Vector3(0.3,1.5,1.0))
+		_block(body.position,Vector2(1.0,0.3) if along_x else Vector2(0.3,1.0))
 		_walls.append(body)
 		# En la esquina se juntan dos paneles: cada uno cubre solo su lado para no cruzarse.
 		var half:=int(plan.firm().size_cells/2)
@@ -363,6 +423,7 @@ func _add_piece(asset:String,c:Vector2i,is_wall:bool) -> void:
 	else:
 		var foot:Vector2=Props.FEET.get(asset,Vector2(0.9,0.9))
 		_hit(body,Vector3(foot.x,1.0,foot.y))
+		_block(body.position,foot)
 
 func _fade(wall:Node3D,amount:float) -> void:
 	if wall.get_meta("fade",0.0)==amount:return
@@ -384,10 +445,3 @@ func _person(holder:Node3D,id:int) -> Persona:
 	person.scale=Vector3.ONE*0.98
 	holder.add_child(person)
 	return person
-
-# Cada persona se gira hacia Alex cuando se acerca y después vuelve a lo suyo.
-func _watch() -> void:
-	for holder in _people.values():
-		var person:Persona=holder.get_node("Persona")
-		if holder.position.distance_to(_player.position)<2.6:person.turn_to(holder.position,_player.position)
-		else:person.heading=0.0

@@ -23,7 +23,8 @@ func setup(camera:Camera3D,env:Environment) -> void:
 	plain.ssao_enabled=false
 	plain.ssil_enabled=false
 	_eye.environment=plain
-	_eye.cull_mask=0xFFFFF & ~FLOOR_LAYER
+	# Tampoco ve las manos de primera persona (manos.gd LAYER).
+	_eye.cull_mask=0xFFFFF & ~FLOOR_LAYER & ~8
 	add_child(_eye)
 	_eye.current=true
 

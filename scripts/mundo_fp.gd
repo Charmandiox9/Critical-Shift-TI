@@ -12,6 +12,8 @@ var _looking:=false
 var _stride:=0.0
 var _cross:=Panel.new()
 var _prompt:=Label.new()
+const Hands=preload("res://scripts/manos.gd")
+var _hands:=Hands.new()
 
 func _ready() -> void:
 	super()
@@ -22,6 +24,7 @@ func _ready() -> void:
 	# De Alex solo quedan la sombra y el reflejo: su cámara no ve la capa 3 y la del espejo sí.
 	for mesh in _alex.find_children("*","MeshInstance3D",true,false):mesh.layers=4
 	_camera.cull_mask&=~4
+	_camera.add_child(_hands)
 	for node in [_cross,_prompt]:
 		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		_overlay.add_child(node)
@@ -116,6 +119,10 @@ func _follow(delta:=0.0) -> void:
 		_stride+=_speed.length()*delta
 		sway=sin(_stride*4.2)*0.022*minf(_speed.length()/WALK,1.0)
 	_camera.position=_look+Vector3(0,EYES+sway,0)
+	# A quien Alex atraviesa al caminar no se le ve por dentro.
+	for person in _people.values():
+		person.visible=Vector2(person.position.x-_player.position.x,person.position.z-_player.position.z).length()>0.5
+	_hands.follow(delta,_speed.length(),Vector2(_yaw,_pitch),_camera.fov,_alex.action)
 
 # Cuánto apunta la mirada a una casilla, sin contar la altura: 1 es de frente.
 func _aim(c:Vector2i) -> float:
@@ -138,7 +145,6 @@ func _guest_at(c:Vector2i) -> bool:
 	return is_instance_valid(_guest) and _cell(_guest.position)==c
 
 func refresh() -> void:
-	_watch()
 	var view:=get_viewport().get_visible_rect().size
 	var ready:bool=reaches(_target) and room()==plan.zone(_target)
 	_cross.size=Vector2.ONE*(10 if ready else 6)
@@ -187,6 +193,24 @@ func point_to(c:Vector2i,key:String) -> void:
 	super(c,key)
 	_marker.set_meta("key",key)
 
+func hold(i:int) -> void:
+	super(i)
+	_hands.take(i)
+
+func _hang_height(kind:String) -> float:
+	if not kind.begins_with("w_"):return 0.0
+	return 2.42 if kind.begins_with("w_reloj") else 1.55
+
+# Cerca y sin una pared de por medio.
+func sees(at:Vector3,person:Node3D) -> bool:
+	if _camera.is_position_behind(at) or _camera.global_position.distance_to(at)>8.0 or not super(at,person):return false
+	var ray:=PhysicsRayQueryParameters3D.create(_camera.global_position,at)
+	var skip:Array[RID]=[_player.get_rid()]
+	for holder in _people.values():
+		for body in holder.find_children("*","StaticBody3D",false,false):skip.append(body.get_rid())
+	ray.exclude=skip
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
 # --- Sede ---
 
 func build(new_plan) -> void:
@@ -218,7 +242,9 @@ func _panel(at:Vector3,along_x:bool,kind:String) -> Node3D:
 	_props.add_child(body)
 	body.position=at
 	body.add_child(Props.once("panel %s %s"%[kind,along_x],Props.panel.bind(not along_x,kind,TALL)))
-	if kind not in ["dintel","poste","jamba"]:_hit(body,Vector3(1.0,TALL,0.2) if along_x else Vector3(0.2,TALL,1.0))
+	if kind not in ["dintel","poste","jamba"]:
+		_block(at,Vector2(1.0,0.2) if along_x else Vector2(0.2,1.0))
+		_hit(body,Vector3(1.0,TALL,0.2) if along_x else Vector3(0.2,TALL,1.0))
 	return body
 
 # Fachada donde termina el edificio y tabique en el borde de cada sala cerrada.
@@ -261,6 +287,7 @@ func _add_closed(room:int) -> void:
 		var model:=Props.make(piece[0])
 		model.position+=_point(piece[1])
 		_props.add_child(model)
+	_decorate(room,false)
 	var half:=int(plan.firm().size_cells/2)
 	var c:Vector2i=plan.center(room)
 	# Postes donde se juntan dos vidrios. La sala ocupa todo menos el pasillo que la rodea.
@@ -282,6 +309,8 @@ func _add_lamp(c:Vector2i,on:bool) -> void:
 	# El reflejo del tubo revela el acabado de pisos y muebles.
 	lamp.light_specular=1.0 if on else 0.0
 	lamp.light_size=0.3
+	# Bajo la lámpara las manos quedan a centímetros y se queman: llevan su propia luz.
+	lamp.light_cull_mask&=~Hands.LAYER
 	_props.add_child(lamp)
 
 func _floor_kind(c:Vector2i) -> int:
@@ -334,3 +363,13 @@ func _person(holder:Node3D,id:int) -> Persona:
 		holder.add_child(body)
 		_hit(body,Vector3(0.5,1.6,0.5))
 	return person
+
+# Si Alex ya está en el centro, quien llega se pone delante y no encima.
+func bring(id:int,c:Vector2i) -> void:
+	super(id,c)
+	if _guest.position.distance_to(_player.position)>0.9:return
+	for k in [0,1,-1,2,-2,3,-3,4]:
+		var at:Vector3=_player.position+Vector3(0,0,-1.3).rotated(Vector3.UP,_yaw+k*PI/4)
+		if _life._free(at):
+			_guest.position=at
+			return

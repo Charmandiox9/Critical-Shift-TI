@@ -6,6 +6,7 @@ const P=preload("res://scripts/preferencias.gd")
 const UI=preload("res://scripts/interfaz.gd")
 const Blocks=preload("res://scripts/bloques.gd")
 const Portrait=preload("res://scripts/retrato.gd")
+const Icon=preload("res://scripts/icono_3d.gd")
 
 const TOOLS = ["mouse","teclado","destornillador","cable","probador","usb","manual"]
 const START = [1,1,2,2,3,4,5]
@@ -95,6 +96,7 @@ var cycle := 0
 var selected := 0
 var bag:Array=[0,1]
 var bag_label:=Label.new()
+var icons:=[]
 var rebound:Array=[]
 var last_note:=""
 var note_seconds:=0.0
@@ -221,13 +223,13 @@ func _ready() -> void:
  toggle.position=Vector2(1016,12)
  toggle.pressed.connect(toggle_sound)
  layer.add_child(bag_label)
- bag_label.position=Vector2(14,622)
+ bag_label.position.y=604
  bag_label.add_theme_font_size_override("font_size",14)
  bag_label.add_theme_color_override("font_color",UI.WHITE)
  bag_label.add_theme_stylebox_override("normal",UI.card(Color("10162ad8"),5,6))
- note.position=Vector2(14,578)
+ note.position.y=562
  kit_panel.add_theme_constant_override("separation",4)
- kit_panel.position=Vector2(14,654)
+ kit_panel.position.y=634
  note.add_theme_stylebox_override("normal",UI.card(Color("10162af0"),8,8,Color("526587")))
  note.add_theme_font_size_override("font_size",16)
  for i in TOOLS.size():
@@ -236,11 +238,21 @@ func _ready() -> void:
   b.add_theme_font_size_override("font_size",12)
   b.focus_mode=Control.FOCUS_NONE
   b.clip_text=true
-  b.icon=load(BASE+"icono_"+TOOLS[i]+".png")
+  # El icono es la misma herramienta 3D que Alex lleva en la mano.
+  var model:=Icon.new()
+  b.add_child(model)
+  model.setup(i)
+  b.icon=model.get_texture()
+  b.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+  icons.append(model)
   b.expand_icon=true
-  b.custom_minimum_size=Vector2(54,54)
+  b.custom_minimum_size=Vector2(72,72)
+  var number:=UI.text(b,"",13,UI.WHITE,"bold")
+  number.name="Tecla"
+  number.position=Vector2(8,3)
+  number.mouse_filter=Control.MOUSE_FILTER_IGNORE
   b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+  b.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
   b.pressed.connect(select_tool.bind(i))
   kit_panel.add_child(b)
  note.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -267,7 +279,7 @@ func _ready() -> void:
  prompt.text_submitted.connect(submit)
  layer.add_child(pc_button)
  UI.button(pc_button,false,UI.Glyph.MONITOR)
- pc_button.position=Vector2(566,536)
+ pc_button.position=Vector2(566,512)
  pc_button.add_theme_font_size_override("font_size",15)
  pc_button.custom_minimum_size=Vector2(148,38)
  pc_button.pressed.connect(use_pc)
@@ -297,7 +309,7 @@ func _ready() -> void:
 # Tarjeta de arriba a la izquierda: jornada, plazo, qué hacer y qué falla.
 func _build_card() -> void:
  card.position=Vector2(14,12)
- card.custom_minimum_size.x=392
+ card.custom_minimum_size.x=424
  card.mouse_filter=Control.MOUSE_FILTER_IGNORE
  card.add_theme_stylebox_override("panel",UI.box("screen",11))
  var column:=VBoxContainer.new()
@@ -464,15 +476,25 @@ func tool_name(i:int) -> String:
 func update_kit() -> void:
  bag_label.text=tx("En la mano: %s   ·   Mochila %d/%d","In hand: %s   ·   Backpack %d/%d")%[tool_name(selected),bag.size(),BAG]
  if world.room()!=0:bag_label.text+=tx("  ·  pedir %d s","  ·  fetch %d s")%FETCH_SECONDS
+ if world.has_method("hold"):world.hold(selected)
  for i in TOOLS.size():
   var b:Button=kit_panel.get_child(i)
   b.disabled=not unlocked(i) or reviewing
   b.add_theme_color_override("icon_normal_color",Color.WHITE if i in bag else Color(1,1,1,0.4))
-  b.text=P.key(8+i)
+  var number:Label=b.get_node("Tecla")
+  number.text=P.key(8+i)
   b.add_theme_stylebox_override("normal",UI.box("selected" if selected==i else ("key" if i in bag else "slot"),5))
-  b.add_theme_color_override("font_color",UI.MINT if selected==i else (UI.WHITE if i in bag else Color("a9b5ce")))
+  number.add_theme_color_override("font_color",UI.MINT if selected==i else (UI.WHITE if i in bag else Color("a9b5ce")))
   b.visible=unlocked(i)
+  icons[i].show_as(selected==i)
   b.tooltip_text=tool_name(i)+"  ·  "+P.key(8+i) if i in bag or not unlocked(i) else tool_name(i)+tx(" · en Soporte TI o pídela por %d s"," · in IT Support, or get it delivered for %d s")%FETCH_SECONDS
+
+# Mochila, mano y avisos van al centro, abajo.
+func center_hud() -> void:
+ var middle:=get_viewport().get_visible_rect().size.x/2
+ for node in [kit_panel,bag_label,note]:
+  node.reset_size()
+  node.position.x=roundf(middle-node.size.x/2)
 
 func update_job() -> void:
  world.send_back()
@@ -834,6 +856,7 @@ func refresh_hud() -> void:
  else:hud.text=P.t("Vuelve a TI y pulsa {5} para cerrar la jornada.")
  show_deadline(deadline_label)
  card.reset_size()
+ center_hud()
  pc_button.visible=not reviewing and near_pc()
  if pc_button.visible:
   var shortcut:=P.key(5)+"  ·  " if remote or waiting() or not world.reaches(origin) else ""

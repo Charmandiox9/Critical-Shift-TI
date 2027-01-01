@@ -204,6 +204,7 @@ func rules() -> void:
 	g.restore_state(old)
 	check(g.bag.size()==3 and g.selected in g.bag,"partida antigua: mochila %s"%[g.bag])
 	await controls()
+	if "blocks" in g.world:office()
 	finished=true
 
 # Camina un rato en una dirección de pantalla y devuelve cuántas casillas avanzó.
@@ -281,6 +282,49 @@ func controls() -> void:
 	check(fixed.size()==16 and fixed[0]==KEY_I and fixed[7]==KEY_M and fixed[15]==KEY_N,"no conserva las teclas guardadas: %s"%[fixed])
 
 # Primera persona: se avanza hacia donde se mira y hay que mirar el equipo para usarlo.
+# Con todos los muebles puestos se llega a cada equipo y la gente circula sin meterse en paredes ni muebles.
+func office() -> void:
+	for firm in 4:
+		start(firm,5,[firm*25+20,firm*25+21,firm*25+22])
+		var life=g.world._life
+		life._process(0.0)
+		var home:Vector2i=life._open_point(g.world._point(g.plan.center(0)))
+		for room in g.plan.firm().rooms.size():
+			for j in g.plan.firm().items[room].size():
+				var c:Vector2i=g.plan.item_cell(room,j)
+				var spot:Vector2i=life._open_point(g.world._point(c))
+				check(spot.x!=-99 and (Vector2(spot)/2.0).distance_to(Vector2(c))<1.5,"empresa %d sala %d: el equipo %d quedó encerrado"%[firm,room,j])
+				check(not life._grid.get_id_path(home,spot).is_empty(),"empresa %d sala %d: no hay camino al equipo %d"%[firm,room,j])
+			var middle:Vector2i=g.plan.center(room)
+			check(life._free(g.world._point(middle)),"empresa %d sala %d: el centro está ocupado"%[firm,room])
+		# Cinco minutos de oficina.
+		life._dice.seed=firm+1
+		var talked:={}
+		var walked:=0
+		for i in 3000:
+			life._process(0.1)
+			for talk in life._talks:talked[talk.a.id]=true
+			for someone in life.folk.values():
+				if someone.state!="walk":continue
+				walked+=1
+				check(g.plan.walkable(Vector2i(roundi(someone.node.position.x),roundi(someone.node.position.z))),"empresa %d: %d camina por una pared"%[firm,someone.id])
+		check(talked.size()>=3,"empresa %d: casi nadie conversa: %d"%[firm,talked.size()])
+		check(walked>300,"empresa %d: casi nadie camina: %d"%[firm,walked])
+		# Quien tiene el ticket espera en su puesto aunque estuviera conversando.
+		for id in life.folk.keys():
+			g.world.bring(id,g.plan.center(1))
+			life._process(0.1)
+			check(g.world._people[id].position.distance_to(g.world._point(g.plan.center(1)))<0.1,"empresa %d: %d no espera a Alex"%[firm,id])
+		if g.world.has_method("face"):
+			for room in g.plan.firm().rooms.size():
+				g.world.put_player(g.plan.center(room))
+				g.world.bring(life.folk.keys()[0],g.plan.center(room))
+				var apart:float=g.world._guest.position.distance_to(g.world._player.position)
+				check(apart>0.9 and apart<1.6,"empresa %d sala %d: la persona aparece encima de Alex"%[firm,room])
+		g.world.send_back()
+		life._process(0.1)
+		for someone in life.folk.values():check(someone.node!=g.world._guest and someone.state!="guest","empresa %d: %d sigue esperando"%[firm,someone.id])
+
 func eyes(from:Vector2i) -> void:
 	for look in [Vector2i(0,-4),Vector2i(4,0),Vector2i(0,4),Vector2i(-4,0)]:
 		g.world.put_player(from)

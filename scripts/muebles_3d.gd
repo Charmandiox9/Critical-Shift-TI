@@ -5,6 +5,7 @@ const BASE="res://assets/oficina/"
 const SURFACE=preload("res://assets/oficina/superficie.gdshader")
 const SCREEN=preload("res://assets/ui/pantalla.gdshader")
 const PERSON=preload("res://assets/oficina/persona.gdshader")
+const HELD=preload("res://assets/oficina/objeto.gdshader")
 const GLASS=preload("res://assets/oficina/vidrio.gdshader")
 const OAK=Color("e0a465")
 const OAK_DARK=Color("b87a45")
@@ -69,11 +70,11 @@ static func box(parent:Node3D,size:Vector3,at:Vector3,color:Color,rough:=0.85) -
 	return node
 
 # Cada modelo se arma una sola vez; las copias reutilizan sus mallas.
-static func once(key:String,maker:Callable) -> Node3D:
+static func once(key:String,maker:Callable,held:=false) -> Node3D:
 	if not _models.has(key):
 		var first:=Node3D.new()
 		maker.call(first)
-		bake(first,true)
+		bake(first,true,false,held)
 		var parts:=[]
 		for node in first.find_children("*","MeshInstance3D",true,false):
 			parts.append([node.mesh,node.material_override,_inside(first,node),node.cast_shadow])
@@ -124,16 +125,17 @@ static func _shape(root:Node3D,asset:String) -> void:
 		"ventana_der":wall(root,true,true)
 		_:
 			# Se cargan aquí porque esos guiones heredan de este.
-			if not ["ruta","prisma","nodo"].any(func(firm):return load("res://scripts/muebles_%s.gd"%firm).build(root,asset)):block(root,asset)
+			if not ["decor","ruta","prisma","nodo"].any(func(firm):return load("res://scripts/muebles_%s.gd"%firm).build(root,asset)):block(root,asset)
 
 # Une las cajas opacas en una sola malla con el color en los vértices: se dibujan de una vez.
 # Las luces se unen por color; vidrios y pantallas quedan aparte. Con deep incluye los grupos internos.
 # moving es para personas: el ruido va pegado al cuerpo y su piel no se confunde con madera.
-static func bake(root:Node3D,deep:bool,moving:=false) -> void:
-	var name:="persona" if moving else "vertices"
+# held es para lo que se lleva en la mano: también se mueve, pero es un objeto.
+static func bake(root:Node3D,deep:bool,moving:=false,held:=false) -> void:
+	var name:="persona" if moving else ("objeto" if held else "vertices")
 	if not _paints.has(name):
 		var skin:=ShaderMaterial.new()
-		skin.shader=PERSON if moving else SURFACE
+		skin.shader=PERSON if moving else (HELD if held else SURFACE)
 		_paints[name]=skin
 	var groups:={}
 	for node in root.find_children("*","MeshInstance3D",deep,false):

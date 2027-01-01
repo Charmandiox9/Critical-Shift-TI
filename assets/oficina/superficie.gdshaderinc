@@ -14,7 +14,7 @@ varying vec3 facing;
 
 void vertex() {
 	COLOR.rgb = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
-#ifdef PERSONA
+#if defined(PERSONA) || defined(OBJETO)
 	// Lo que camina usa su propio espacio, para que el dibujo no resbale por el cuerpo.
 	place = VERTEX;
 	facing = NORMAL;
@@ -27,6 +27,20 @@ void vertex() {
 // Claridad de un punto. También sirve de altura: lo oscuro queda hundido.
 // along: 0 la veta va por X, 1 por Y, 2 es la testa del tablón.
 float tone(vec2 p, int kind, int along, float w) {
+#ifdef PERSONA
+	// La ropa: 1 mezclilla, 5 tejido a rayas, 6 cuadros. La persona mide 1 de alto.
+	if (kind == 1) {
+		float twill = sin((p.x + p.y * 1.4) * 1100.0) * 0.5;
+		return 0.98 + (layers(p * 9.0) - 0.5) * 0.3 + twill * 0.16 * visible_at(w, 240.0) + (noise(p * vec2(160.0, 20.0)) - 0.5) * 0.14 * visible_at(w, 160.0);
+	}
+	if (kind == 5 || kind == 6) {
+		float stripe = smoothstep(-0.15, 0.15, sin(p.y * 150.0));
+		float shade = kind == 5 ? mix(0.74, 1.08, stripe) : 0.84 + 0.13 * stripe + 0.13 * smoothstep(-0.15, 0.15, sin(p.x * 150.0));
+		vec2 u = p * THREADS;
+		float knit = abs(fract(u.y + abs(fract(u.x) - 0.5)) - 0.5) * 2.0;
+		return shade + (knit - 0.5) * 0.16 * visible_at(w, THREADS) + (layers(p * 7.0) - 0.5) * 0.1;
+	}
+#endif
 	if (kind >= 1 && kind <= 3) {
 		if (along == 2) return 0.84 + 0.1 * layers(p * 9.0) + 0.08 * noise(p * 90.0) * visible_at(w, 90.0);
 		return wood(along == 0 ? p : p.yx, w);
@@ -79,7 +93,7 @@ void fragment() {
 	if (round_by > 0.0) edge = (1.0 - smoothstep(vec2(0.0), vec2(round_by), rest)) * sign(UV) * smoothstep(0.5, 2.0, round_by / max(w, 0.0001));
 	vec3 curve = (TANGENT * edge.x + BINORMAL * edge.y) * 0.75;
 	vec3 smooth_dir = normalize(NORMAL + curve);
-#ifdef PERSONA
+#if defined(PERSONA) || defined(OBJETO)
 	vec3 seen = normalize(mat3(VIEW_MATRIX) * (MODEL_NORMAL_MATRIX * bent));
 #else
 	vec3 seen = normalize(mat3(VIEW_MATRIX) * bent);
@@ -91,14 +105,18 @@ void fragment() {
 	float rough = 0.92;
 	if (kind >= 1 && kind <= 3) rough = (along == 2 ? 0.85 : 0.48) + (1.0 - shade) * 0.9 + smudge * 0.35;
 	else if (kind == 4) rough = 0.97;
-	else if (kind == 5) rough = 0.4 + smudge * 0.4;
+#ifdef PERSONA
+	if (kind == 1 || kind == 5 || kind == 6) rough = 0.95;
+	else
+#endif
+	if (kind == 5) rough = 0.4 + smudge * 0.4;
 	else if (kind == 6) rough = 0.5 + smudge * 0.4;
 	else if (kind == 7) rough = 0.55 + smudge * 0.2;
 	else if (kind == 8) rough = 0.5 + smudge * 0.3;
 	else rough += smudge * 0.15;
 #ifdef PERSONA
 	// En las personas la veta es pelo: brilla suave.
-	if (kind >= 1 && kind <= 3) {
+	if (kind == 2) {
 		rough += 0.22;
 		SPECULAR = 0.15;
 	}
