@@ -2,7 +2,7 @@
 
 ## Prototipo jugable
 
-Pulsa F5 para abrir el menú principal o F6 en scenes/carrera.tscn para entrar directamente. Esc pausa la partida. Por defecto usa WASD o flechas, Shift para correr, las teclas 1 a 7 para elegir equipo y E sobre la marca. El minimapa sigue los ejes del suelo. D avanza una columna y S una fila. El verde indica tu posición y » el destino. Las franjas claras permiten cruzar los sectores cerrados. Vuelve a TI después del tercer encargo. El archivo user://carrera_1.json registra intervenciones y decisiones. Al cargar reapareces en TI.
+Pulsa F5 para abrir el menú principal o F6 en scenes/carrera.tscn para entrar directamente. Esc pausa la partida. Por defecto usa WASD o flechas, Shift para correr, las teclas 1 a 7 para elegir equipo y E sobre la marca. El minimapa sigue los ejes del suelo. D avanza una columna y S una fila. El verde indica tu posición y » el destino. Las franjas claras permiten cruzar los sectores cerrados. Vuelve a TI después del último encargo. El archivo user://carrera_1.json registra intervenciones y decisiones. Al cargar reapareces en TI.
 
 ## Sedes y circulación
 
@@ -27,14 +27,14 @@ La columna de dimensiones indica el rectángulo que contiene la sede. Las baldos
 
 Nexo concentra los primeros encargos alrededor de TI, con plantas, madera y zonas de atención. Ruta Sur separa el acceso de los andenes y el despacho mediante dos filas largas de módulos de carga. Prisma dispone los estudios y cabinas alrededor de un patio sin suelo transitable. Nodo Austral reserva las alas para equipos de red y almacenamiento. El núcleo enlaza los sectores de monitoreo, redes y balanceo.
 
-El minimapa sigue la planta de cada sede. D avanza una columna y S una fila. Las franjas claras cruzan los límites de las salas sin conceder acceso a su interior. La jornada requiere tres intervenciones y el regreso a TI. Los permisos se reinician al comenzar el siguiente ciclo, mientras Alex conserva su equipo.
+El minimapa sigue la planta de cada sede. D avanza una columna y S una fila. Las franjas claras cruzan los límites de las salas sin conceder acceso a su interior. La jornada requiere cerrar todos los tickets y el regreso a TI. Los permisos se reinician al comenzar el siguiente ciclo, mientras Alex conserva su equipo.
 
 Las herramientas se entregan por jornada durante el primer ciclo. El día 1 se obtienen el mouse y el teclado, el 2 el destornillador y el cable, el 3 el probador, el 4 el USB y el 5 el manual.
 
 
 ## Evaluación y movilidad
 
-Todos los importes son ficticios. Alex comienza con $850.000 CLP mensuales. Cada cinco días completa 15 casos y decide su siguiente contrato. Al cerrar el turno en TI se muestra un informe por ticket con el tiempo desde su llegada, el cumplimiento del plazo y la satisfacción. El informe se conserva al guardar y permite continuar al día siguiente. En el día 5 abre el correo de Alex con la renovación y las propuestas de las empresas para las que alcanzó el puntaje requerido.
+Todos los importes son ficticios. Alex comienza con $850.000 CLP mensuales. Cada cinco días completa 15 casos, más los que se reabran, y decide su siguiente contrato. Al cerrar el turno en TI se muestra un informe por ticket con el tiempo desde su llegada, el cumplimiento del plazo y la satisfacción. El informe se conserva al guardar y permite continuar al día siguiente. En el día 5 abre el correo de Alex con la renovación y las propuestas de las empresas para las que alcanzó el puntaje requerido.
 
 ## Negociación por correo
 
@@ -42,9 +42,9 @@ Cada propuesta detalla el sueldo mensual, la especialidad, las áreas, la carga 
 
 Puedes volver al informe con Esc y retomar la negociación. La partida conserva los mensajes leídos, las respuestas y los rechazos. Firmar inicia otro ciclo de cinco días y cierra las demás propuestas. Si rechazas todas, puedes seguir en tu empresa con el mismo sueldo.
 
-La satisfacción simulada parte de 100 por ticket. Se restan 5 si Alex no confirma la recepción por correo ni hace dos preguntas distintas, 15 por cada intervención incorrecta y 30 si el ticket vence. Si se resuelve a tiempo pero se consume más del 75 % del plazo, se restan 10 en lugar de 30. La valoración mínima es cero.
+La satisfacción simulada parte de 100 por ticket. Se restan 5 si Alex no confirma la recepción por correo ni hace dos preguntas distintas, 15 por cada hipótesis o intervención incorrecta, 15 por un arreglo provisional y 30 si el ticket vence. Si se resuelve a tiempo pero se consume más del 75 % del plazo, se restan 10 en lugar de 30. La valoración mínima es cero.
 
-El ciclo comienza con 100 puntos. Cada intervención incorrecta y cada ticket tardío restan 5 puntos. Además se descuenta la cuarta parte de la diferencia entre 100 y la satisfacción media del ciclo, redondeada al entero más cercano. El mínimo es cero. Las partidas anteriores conservan sus errores y solo se promedian las valoraciones disponibles.
+El ciclo comienza con 100 puntos. Cada hipótesis o intervención incorrecta y cada ticket tardío restan 5 puntos. Además se descuenta la cuarta parte de la diferencia entre 100 y la satisfacción media del ciclo, redondeada al entero más cercano. El mínimo es cero. Las partidas anteriores conservan sus errores y solo se promedian las valoraciones disponibles.
 
 | Empresa | Especialidades A a D | Puntos para entrar | Aumento al entrar |
 |---|---|---:|---:|
@@ -57,7 +57,7 @@ Quedarse siempre es posible. Al renovar, con 75 a 94 puntos se obtiene un aument
 
 ## Sesiones remotas
 
-En el PC de Alex, pulsa E para iniciar el chat. Haz al menos una pregunta, revisa los registros y ejecuta dos consultas distintas. Elige la causa y aplica la corrección. Escape deja la sesión en pausa. Usa F1 para estudiar los comandos del caso y F2 para consultar tus notas mientras recorres la oficina. El usuario confirma la recuperación por mensaje.
+En el PC de Alex, pulsa E para iniciar el chat. Haz al menos una pregunta y revisa los registros. Cada consulta gasta 30 segundos y es opcional. Elige la causa y aplica la corrección. Escape deja la sesión en pausa. Usa F1 para estudiar los comandos del caso y F2 para consultar tus notas mientras recorres la oficina. El usuario confirma la recuperación por mensaje.
 
 ## Empresas y consola
 
@@ -74,7 +74,7 @@ Nodo Austral exige 95 puntos para entrar. Su aumento de traslado es $125.000 má
 
 Pulsa F1 durante el recorrido para consultar el manual de la empresa. En la marca E abre la consola. Elige o escribe la instrucción y pulsa Enter. Escape permite volver a estudiar. El juego ignora mayúsculas y espacios repetidos. Los comandos funcionan en la simulación y nunca se ejecutan en el sistema operativo.
 
-Godot obtiene los perfiles de assets/oficina/sedes.gd y los comandos presenciales de scripts/empresas.gd y el escritorio de soporte de scripts/remoto.gd. La galería vinculada lee la constante FIRMS del primer archivo como JSON, sin ejecutar GDScript. Mantén el formato JSON después de const FIRMS = y guarda los comandos por separado. slots enumera las salas por fila, con −1 para huecos. days, floor e items usan el índice de cada sala. route y jobs contienen tres entradas por jornada. Sin vinculación, el HTML usa la copia incluida al generarse.
+Godot obtiene los perfiles de assets/oficina/sedes.gd y los comandos presenciales de scripts/empresas.gd y el escritorio de soporte de scripts/remoto.gd. La galería vinculada lee la constante FIRMS del primer archivo como JSON, sin ejecutar GDScript. Mantén el formato JSON después de const FIRMS = y guarda los comandos por separado. staff indica quién trabaja en cada sala, con 0 para las salas sin personal. slots enumera las salas por fila, con −1 para huecos. days, floor e items usan el índice de cada sala. route y jobs contienen tres entradas por jornada. Sin vinculación, el HTML usa la copia incluida al generarse.
 
 ## Siguiente ampliación de diseño
 

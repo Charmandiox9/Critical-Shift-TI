@@ -4,6 +4,11 @@ const UI=preload("res://scripts/interfaz.gd")
 
 const TOOLS = ["mouse","teclado","destornillador","cable","probador","usb","manual"]
 const START = [1,1,2,2,3,4,5]
+const BAG=3
+const TEST_SECONDS=30
+const PATCH_SECONDS=10
+const RETURN_CHANCE=0.6
+const PENALTY=" −5"
 const Tickets = preload("res://scripts/misiones.gd")
 const Ambience = preload("res://scripts/sonido.gd")
 var music := Ambience.new()
@@ -81,6 +86,11 @@ var mistakes := 0
 var closed := 0
 var cycle := 0
 var selected := 0
+var bag:Array=[0,1]
+var bag_label:=Label.new()
+var rebound:Array=[]
+var last_note:=""
+var note_seconds:=0.0
 var reviewing := false
 var jobs:=preload("res://scripts/ofertas.gd").new()
 var performance:=preload("res://scripts/informe.gd").new()
@@ -96,6 +106,24 @@ var origin := Vector2.ZERO
 var mission := 0
 var tool := 0
 var cooldown := 0.0
+
+func tx(es:String,en:String) -> String:
+ return en if P.values.en else es
+
+func total() -> int:
+ return 3 if queue.is_empty() else queue.size()
+
+func staff(room:int) -> int:
+ return FIRMS[company].staff[room]
+
+# Quien trabaja en la sala. Si no hay nadie, atiende la persona de la sala 1, abierta desde el día 1.
+func requester(key:int) -> int:
+ var room:int=Tickets.CASES[key][0]
+ if staff(room)>0:return staff(room)
+ return 1+((room+company*3+key)%8) if key in Guide.REMOTE else staff(1)
+
+func unlocked(i:int) -> bool:
+ return cycle>0 or day>=START[i]
 
 func title(i:int) -> String:
  return P.t(FIRMS[company].rooms[i])
@@ -134,24 +162,29 @@ func restore_state(state:Variant) -> void:
    cycle=int(state[5])
    reviewing=bool(state[6])
    performance.restore(state[19] if state.size()>19 else null)
-   performance.pending=reviewing and closed==3 and performance.pending
+   var all:int=maxi(3,state[8].size()) if state.size()>8 and state[8] is Array else 3
+   performance.pending=reviewing and closed==all and performance.pending
    jobs.letters.clear()
-   if reviewing and day==5 and closed==3:
+   if reviewing and day==5 and closed==all:
     jobs.prepare(self,state[20] if state.size()>20 and state[20] is Dictionary else {})
    selected=int(state[7])
+   restore_bag(state[21] if state.size()>21 else null)
    if state.size()>=9:
     var stored:Array=state[8].map(func(n):return int(n))
-    var sorted:=stored.duplicate()
+    # Un caso reabierto pertenece al día anterior.
+    var slot:=company*5+day-1
+    var sorted:=stored.filter(func(n):return int(n/5)==slot)
     sorted.sort()
-    if sorted in Tickets.PICKS[company*5+day-1]:queue=stored
+    var extra:=stored.filter(func(n):return int(n/5)!=slot)
+    if (extra.is_empty() or (extra.size()==1 and day>1 and int(extra[0]/5)==slot-1)) and sorted in Tickets.PICKS[company*5+day-1]:queue=stored
    if state.size()>9 and not P.has_mute:
     P.values.mute=bool(state[9])
     P.audio()
    muted=P.values.mute
-   acknowledged=int(state[17])&7 if state.size()>17 else 0
+   acknowledged=int(state[17])&15 if state.size()>17 else 0
    shift.restore(queue,closed,state[18] if state.size()>18 else null)
    reset_inquiry()
-   if state.size()>=16 and closed<3 and not queue.is_empty():
+   if state.size()>=16 and closed<total() and not queue.is_empty():
     var key:int=int(state[11])
     if key==queue[closed]:
      var is_remote:=RemoteDesk.CASES.has(key)
@@ -164,12 +197,24 @@ func restore_state(state:Variant) -> void:
       for entry in state[15]:
        if int(entry) in options and int(entry) not in tested:tested.append(int(entry))
       phase=clampi(int(state[10]),0,2)
-      if phase==Step.FIX and tested.size()<2:phase=Step.TEST
       if is_remote:
        desk.logs_seen=state.size()>16 and bool(state[16]) and questions!=0
        if not desk.logs_seen:
         phase=Step.CONTACT
         tested.clear()
+
+func restore_bag(stored:Variant) -> void:
+ bag.clear()
+ if stored is Array:
+  for n in stored:
+   if int(n) in range(TOOLS.size()) and unlocked(int(n)) and int(n) not in bag and bag.size()<BAG:bag.append(int(n))
+ else:
+  # Partidas anteriores a la mochila: la herramienta en la mano y las primeras disponibles.
+  if selected in range(TOOLS.size()):bag.append(selected)
+  for i in TOOLS.size():
+   if unlocked(i) and i not in bag and bag.size()<BAG:bag.append(i)
+ if bag.is_empty():bag=[0]
+ if selected not in bag:selected=bag[0]
 
 func _ready() -> void:
  if not P.fresh:load_shift()
@@ -198,6 +243,11 @@ func _ready() -> void:
  layer.add_child(toggle)
  toggle.position=Vector2(1066,636)
  toggle.pressed.connect(toggle_sound)
+ layer.add_child(bag_label)
+ bag_label.position=Vector2(1066,601)
+ bag_label.add_theme_font_size_override("font_size",16)
+ bag_label.add_theme_color_override("font_color",UI.MINT)
+ bag_label.add_theme_stylebox_override("normal",UI.solid(Color("141d34f7"),5))
  hud.custom_minimum_size.x=560
  hud.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  hud.position=Vector2(18,59)
@@ -227,6 +277,7 @@ func _ready() -> void:
  marker.scale=Vector2(0.7,0.7)
  note.custom_minimum_size.x=1244
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ note.mouse_filter=Control.MOUSE_FILTER_IGNORE
  var offers:=window_body(layer,contract)
  contract_title=UI.heading(offers,UI.Glyph.CASE,"").get_child(1)
  offers.add_child(choices)
@@ -315,7 +366,7 @@ func window_body(layer:CanvasLayer,shade:ColorRect) -> VBoxContainer:
  return body
 
 func snapshot() -> Array:
- return [day,company,salary,mistakes,closed,cycle,reviewing,selected,queue.duplicate(),muted,phase,incident,cause,guess,questions,tested.duplicate(),desk.logs_seen,acknowledged,shift.snapshot(),performance.snapshot(),jobs.letters.duplicate(true)]
+ return [day,company,salary,mistakes,closed,cycle,reviewing,selected,queue.duplicate(),muted,phase,incident,cause,guess,questions,tested.duplicate(),desk.logs_seen,acknowledged,shift.snapshot(),performance.snapshot(),jobs.letters.duplicate(true),bag.duplicate()]
 
 func save() -> void:
  var f := FileAccess.open(SAVE,FileAccess.WRITE)
@@ -356,7 +407,14 @@ func build() -> void:
  if queue.is_empty():
   acknowledged=0
   queue=Tickets.roll(company,day)
+  if not rebound.is_empty():queue.push_front(rebound[0])
   shift.begin(queue,closed)
+  if not rebound.is_empty():
+   # Conserva la causa: lo que Alex averiguó ayer sigue sirviendo.
+   var again:=shift.record(rebound[0])
+   again.returned=true
+   again.data=[Step.CONTACT,rebound[0],rebound[1],rebound[2],0,[],false]
+   rebound=[]
   notice.hide()
   save()
  elif queue.any(func(key):return not shift.cases.has(str(key))):
@@ -417,31 +475,46 @@ func build() -> void:
   if i==0:
    var desk_offset:Array=f.offsets[0]
    workstation=$Piso.map_to_local(c+Vector2i(desk_offset[0],desk_offset[1]))
-  if i>0 and i<=8:
+  if staff(i)>0:
    var npc := AnimatedSprite2D.new()
    world.add_child(npc)
-   people[i]=npc
+   people[staff(i)]=npc
    npc.position=$Piso.map_to_local(c+Vector2i(1,-2))-Vector2(0,20)
-   npc.sprite_frames=load(BASE+PERSONAS[i]+".tres")
+   npc.sprite_frames=load(BASE+PERSONAS[staff(i)]+".tres")
    npc.play("reposo_suroeste")
  player.position=$Piso.map_to_local(center(0))
  update_job()
- if closed==0 and shift.elapsed==0 and ticket_id>=0:notify_ticket(ticket_id,"New ticket" if P.values.en else "Nuevo ticket")
+ if closed==0 and shift.elapsed==0 and ticket_id>=0:notify_ticket(ticket_id,tx("Volvió la falla de ayer","Yesterday's issue is back") if shift.record(ticket_id).get("returned",false) else tx("Nuevo ticket","New ticket"))
 
 func select_tool(i:int) -> void:
- if terminal_open or (cycle==0 and day<START[i]) or reviewing:return
+ if terminal_open or reviewing or not unlocked(i):return
+ if i not in bag:
+  if zone($Piso.local_to_map(player.position))!=0:
+   music.cue("error",-6)
+   note.text=tx("%s está en Soporte TI. Vuelve para cambiar la mochila.","%s is in IT Support. Go back to swap your backpack.")%P.t(TOOLS[i]).capitalize()
+   return
+  if bag.size()<BAG:
+   bag.append(i)
+   note.text=tx("Guardaste %s en la mochila.","Packed: %s.")%P.t(TOOLS[i])
+  else:
+   var slot:=maxi(0,bag.find(selected))
+   note.text=tx("Dejaste %s y guardaste %s.","Left %s, packed %s.")%[P.t(TOOLS[bag[slot]]),P.t(TOOLS[i])]
+   bag[slot]=i
  selected=i
  music.cue("kit")
  update_kit()
+ save()
 
 func update_kit() -> void:
+ bag_label.text=tx("Mochila  %d / %d","Backpack  %d / %d")%[bag.size(),BAG]
  for i in TOOLS.size():
   var b:Button=kit_panel.get_child(i)
-  b.disabled=cycle==0 and day<START[i] or reviewing
-  b.text=P.t("Día %d")%START[i] if cycle==0 and day<START[i] else "%s %s"%[P.key(8+i),P.t(TOOLS[i])]
-  b.add_theme_stylebox_override("normal",UI.box("selected" if selected==i else "key",5))
-  b.add_theme_color_override("font_color",UI.MINT if selected==i else UI.WHITE)
-  b.tooltip_text=b.text
+  b.disabled=not unlocked(i) or reviewing
+  b.add_theme_color_override("icon_normal_color",Color.WHITE if i in bag else Color(1,1,1,0.4))
+  b.text=P.t("Día %d")%START[i] if not unlocked(i) else "%s %s"%[P.key(8+i),P.t(TOOLS[i])]
+  b.add_theme_stylebox_override("normal",UI.box("selected" if selected==i else ("key" if i in bag else "slot"),5))
+  b.add_theme_color_override("font_color",UI.MINT if selected==i else (UI.WHITE if i in bag else Color("a9b5ce")))
+  b.tooltip_text=b.text if i in bag or not unlocked(i) else b.text+tx(" · en Soporte TI"," · in IT Support")
 
 func update_job() -> void:
  if is_instance_valid(guest):
@@ -458,7 +531,7 @@ func update_job() -> void:
  origin=$Piso.map_to_local(center(0))
  if waiting():
   stage_text="Waiting for requests · Alex’s PC" if P.values.en else "En espera de solicitudes · PC de Alex"
- elif closed<3:
+ elif closed<total():
   ticket_id=queue[closed]
   resume_inquiry(ticket_id)
   var ticket:Array=Tickets.CASES[ticket_id]
@@ -476,7 +549,7 @@ func update_job() -> void:
   if remote:
    desk.setup(self)
   else:
-   reporter=mission if people.has(mission) else 1
+   reporter=requester(ticket_id)
    voice=P.row(Guide.VOICES[reporter])
    if incident!=ticket_id:
     reset_inquiry()
@@ -494,13 +567,13 @@ func update_job() -> void:
    guest.position=$Piso.map_to_local(center(mission))-Vector2(0,20)
   if not notice.visible:music.cue("aviso",-9)
  point_to_step()
- note.text=P.t("{0}{2}{1}{3} · Caminar    {4} · Correr    {5} · Interactuar    {6} · Manual    Esc · Pausa")
+ note.text=P.t("{0}{2}{1}{3} · Caminar    {4} · Correr    {5} · Interactuar    {6} · Manual    Esc · Pausa")+tx("    1–7 · Mochila, en Soporte TI","    1–7 · Backpack, in IT Support")
  if phase==Step.FIX and not remote:note.text=conclusion+P.t(" · {5} para intervenir.")
  update_kit()
 
 func point_to_step() -> void:
  destination=0 if remote or ticket_id<0 else mission
- if closed==3:
+ if closed==total():
   origin=$Piso.map_to_local(center(0))
  elif waiting():
   origin=workstation
@@ -601,7 +674,7 @@ func shift_status() -> String:
  return "#%03d   ·   %s   %s   /   %d %s"%[ticket_id+1,shift.priority(ticket_id),shift.timing(ticket_id),count,"open" if P.values.en else "abiertos" if count>1 else "abierto"]
 
 func end_shift() -> void:
- if closed!=3 or reviewing:return
+ if closed!=total() or reviewing:return
  reviewing=true
  performance.pending=true
  if day==5:jobs.prepare(self)
@@ -619,6 +692,10 @@ func advance_report() -> void:
   reviewing=false
   contract.hide()
   choices.hide()
+  rebound=[]
+  for key in shift.cases:
+   var item:Dictionary=shift.cases[key]
+   if item.get("patched",false) and item.get("back",false):rebound=[int(key),int(item.cause),int(item.guess)]
   queue=[]
   reset_inquiry()
   day+=1
@@ -642,7 +719,7 @@ func interact() -> void:
   note.text=stage_text+P.t(" · Acércate a la marca {5}.")
   return
  cooldown=0.4
- if closed==3:
+ if closed==total():
   end_shift()
  elif remote or waiting():
   use_pc()
@@ -655,6 +732,9 @@ func interact() -> void:
   return
  elif command>=0:
   open_terminal(false)
+  return
+ elif tool not in bag:
+  missing_tool()
   return
  elif selected!=tool:
   failed_attempt()
@@ -697,7 +777,7 @@ func accept(i:int) -> void:
  company=i
  cycle+=1
  day=1
- selected=0
+ selected=bag[0]
  mistakes=0
  closed=0
  reviewing=false
@@ -712,7 +792,7 @@ func _unhandled_key_input(event:InputEvent) -> void:
  if event.keycode==P.values["keys"][6] and not reviewing:
   if remote:desk.manual()
   else:open_terminal(true)
- if event.keycode==P.values["keys"][7] and not reviewing and closed<3 and questions!=0:
+ if event.keycode==P.values["keys"][7] and not reviewing and closed<total() and questions!=0:
   if remote:desk.notes()
   else:journal()
  if event.keycode==P.values["keys"][5]: interact()
@@ -724,11 +804,19 @@ func _physics_process(delta:float) -> void:
   notice_seconds-=delta
   if notice_seconds<=0:notice.hide()
  advance_shift(delta)
- if notice.visible:notice.position.y=559 if desktop.visible else 445
+ # Con un diálogo abierto el aviso baja sobre la mochila para no tapar las respuestas.
+ if notice.visible:notice.position.y=559 if desktop.visible else (632 if terminal_open else 445)
  if terminal_open:
   if not desktop.visible:deadline_label.text=shift_status()
   return
  cooldown=maxf(cooldown-delta,0.0)
+ if note.text!=last_note:
+  last_note=note.text
+  note_seconds=8.0
+  note.show()
+ elif note_seconds>0:
+  note_seconds-=delta
+  if note_seconds<=0:note.hide()
  var prev:=player.position
  if not reviewing:
   var v:=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
@@ -768,8 +856,8 @@ func refresh_hud(here:int) -> void:
   box.text=("D%d "%FIRMS[company].days[i] if day<FIRMS[company].days[i] else ("» " if destination==i else ""))+title(i)
   box.add_theme_color_override("font_color",Color("68edc7") if here==i else (Color("ffcb68") if destination==i else (Color("8a95b0") if day<FIRMS[company].days[i] else Color.WHITE)))
  
- var details:=P.t("%s   ·   Día %d/5   ·   Ciclo %d   ·   $%d CLP/mes   ·   %d/3\n%s   ·   %d m   ·   {4} para correr\n%s")%[FIRMS[company].name,day,cycle+1,salary,closed,stage_text,int(player.position.distance_to(origin)/32),(symptom+(P.t("\n{6} · Manual de comandos") if command>=0 or remote else "")) if closed<3 else P.t("Vuelve a TI y pulsa {5} para cerrar la jornada.")]
- deadline_label.visible=closed<3 and not reviewing
+ var details:=P.t("%s   ·   Día %d/5   ·   Ciclo %d   ·   $%d CLP/mes   ·   %d/%d\n%s   ·   %d m   ·   {4} para correr\n%s")%[FIRMS[company].name,day,cycle+1,salary,closed,total(),stage_text,int(player.position.distance_to(origin)/32),(symptom+(P.t("\n{6} · Manual de comandos") if command>=0 or remote else "")) if closed<total() else P.t("Vuelve a TI y pulsa {5} para cerrar la jornada.")]
+ deadline_label.visible=closed<total() and not reviewing
  deadline_label.position.y=hud.position.y+hud.size.y+3
  deadline_label.text=shift_status()
  deadline_label.add_theme_color_override("font_color",shift.color(ticket_id) if ticket_id>=0 else UI.MINT)
@@ -780,6 +868,34 @@ func refresh_hud(here:int) -> void:
   var shortcut:=P.key(5)+"  ·  " if remote or waiting() or player.position.distance_to(origin)>55 else ""
   pc_button.text=shortcut+("Alex’s PC" if P.values.en else "PC de Alex")
 
+func missing_tool() -> void:
+ panel(P.t("Diagnóstico confirmado · ")+conclusion+"\n\n"+tx("Nada de lo que llevas sirve para esta reparación. Busca la herramienta en Soporte TI. El plazo sigue corriendo.","Nothing in your backpack fits this repair. Get the right tool from IT Support. The timer keeps running."))
+ patch_button()
+ terminal_button(P.t("Volver"),close_terminal)
+
+func can_patch() -> bool:
+ if day==5 or ticket_id<0 or questions==0 or shift.record(ticket_id).get("returned",false):return false
+ return not shift.cases.values().any(func(item):return item.get("patched",false))
+
+func patch_button() -> void:
+ if can_patch():terminal_button(tx("Arreglo provisional · %d s · una vez al día, puede volver mañana","Temporary fix · %d s · once a day, may return tomorrow")%PATCH_SECONDS,patch)
+
+func patch() -> void:
+ if not can_patch():return
+ advance_shift(PATCH_SECONDS)
+ var item:=shift.record(ticket_id)
+ item.patched=true
+ item.back=randf()<RETURN_CHANCE
+ item.cause=cause
+ item.guess=guess
+ var reopen:bool=desktop.visible and closed<total()-1
+ var reply:=tx("Funciona por ahora. Ojalá aguante.","It works for now. Let's hope it holds.")
+ close_terminal()
+ finish_case(reply)
+ if reopen:
+  desktop.enter(self)
+  desktop.body_text(reply)
+
 func failed_attempt() -> void:
  mistakes+=1
  var item:=shift.record(ticket_id)
@@ -788,7 +904,7 @@ func failed_attempt() -> void:
 func finish_case(result:String) -> void:
  fault.restore()
  music.cue("cerrar",-3)
- if not remote:result=voice[2]+" "+P.row(Guide.EVIDENCE[cause])[6]
+ if not remote and not shift.record(ticket_id).get("patched",false):result=voice[2]+" "+P.row(Guide.EVIDENCE[cause])[6]
  if shift.finish(ticket_id):
   mistakes+=1
   result+=(" · Late −5" if P.values.en else " · Fuera de plazo −5")
@@ -925,7 +1041,7 @@ func testimony(index:int) -> String:
 
 func contact(last:int=-1) -> void:
  music.cue("abrir")
- var body:String=voice[0]+" "+symptom
+ var body:String=voice[0]+" "+(tx("Volvió a fallar. ","It failed again. ") if shift.record(ticket_id).get("returned",false) else "")+symptom
  if last>=0:body+="\n\n«"+testimony(last)+"»"
  panel(body)
  var topics:=[P.t("¿Qué observaste al repetir el fallo?"),P.t("¿Cuándo empezó?"),P.t("¿Qué crees que lo provoca?")]
@@ -969,38 +1085,42 @@ func inspect(message:String="") -> void:
  anim.play("usar_"+facing)
  var body:String=P.t("Diagnóstico · ")+title(mission)+"    /    "+symptom
  if questions & 4:body+=P.t("\nSospecha de ")+Guide.NAMES[reporter]+" · "+P.row(Guide.EVIDENCE[guess])[5]
- body+="\n"+(P.t("Contrasta dos pruebas antes de concluir.") if tested.size()<2 else P.t("Ya puedes formular un diagnóstico."))
+ body+="\n"+(tx("Diagnostica con lo que te contaron o asegúrate con una prueba de %d s. Equivocarte resta 5 puntos.","Diagnose from what you heard, or make sure with a %d s test. A wrong diagnosis costs 5 points.")%TEST_SECONDS if tested.is_empty() else tx("Ya puedes diagnosticar. Equivocarte resta 5 puntos.","You can make a diagnosis now. A wrong one costs 5 points."))
  if not tested.is_empty():body+="\n"+report()
  if message!="":body+="\n"+message
  panel(body)
  var options:Array=Guide.CAUSES[incident].duplicate()
  options.sort()
  for key in options:
-  if key not in tested:terminal_button(P.row(Guide.EVIDENCE[key])[1],diagnose.bind(key))
- if tested.size()>=2:terminal_button(P.t("Elegir diagnóstico"),hypotheses)
+  if key not in tested:terminal_button(P.row(Guide.EVIDENCE[key])[1]+"   ·   %d s"%TEST_SECONDS,diagnose.bind(key))
+ terminal_button(P.t("Elegir diagnóstico"),hypotheses)
+ patch_button()
  terminal_button(P.t("Consultar notas"),journal)
  terminal_button(P.t("Volver"),close_terminal)
 
 func diagnose(choice:int) -> void:
  if phase!=Step.TEST or choice not in Guide.CAUSES[incident] or choice in tested:return
  tested.append(choice)
+ advance_shift(TEST_SECONDS)
  music.cue("medidor")
  save()
  inspect()
 
 func hypotheses(message:String="") -> void:
- if phase!=Step.TEST or tested.size()<2:return
- panel(P.t("¿Qué explica los resultados?\n")+report()+"\n"+message)
+ if phase!=Step.TEST:return
+ panel(P.t("¿Qué explica los resultados?\n")+(tx("Observación · ","Observation · ")+testimony(0)+"\n" if questions&1 else "")+report()+"\n"+message)
  var options:Array=Guide.CAUSES[incident].duplicate()
  options.sort()
  for key in options:terminal_button(P.row(Guide.EVIDENCE[key])[0],confirm_cause.bind(key))
  terminal_button(P.t("Revisar pruebas"),inspect)
 
 func confirm_cause(choice:int) -> void:
- if phase!=Step.TEST or tested.size()<2:return
+ if phase!=Step.TEST:return
  if choice!=cause:
+  failed_attempt()
+  save()
   music.cue("error",-6)
-  hypotheses(P.t("La hipótesis no explica todas las pruebas. Revisa los resultados."))
+  hypotheses(P.t("La hipótesis no explica todas las pruebas. Revisa los resultados.")+PENALTY)
   return
  phase=Step.FIX
  conclusion=P.row(Guide.EVIDENCE[cause])[0]

@@ -107,7 +107,7 @@ func enter(host) -> void:
 func update_clock() -> void:
  ticker.text=pc.shift_status()
  ticker.add_theme_color_override("font_color",pc.shift.color(pc.ticket_id) if pc.ticket_id>=0 else UI.MINT)
- clock_label.text=t("Día ","Day ")+str(pc.day)+"    /    "+str(pc.closed)+" / 3 "+t("resueltos","resolved")+"    /    "+pc.shift.stamp(floor(pc.shift.elapsed))
+ clock_label.text=t("Día ","Day ")+str(pc.day)+"    /    "+str(pc.closed)+" / %d "%pc.total()+t("resueltos","resolved")+"    /    "+pc.shift.stamp(floor(pc.shift.elapsed))
 
 func new_assignment() -> void:
  for app in ["chat","logs","console","guide"]:
@@ -318,7 +318,7 @@ func run_command(value:String) -> void:
 func ticket_name(i:int) -> String:
  var key:int=pc.queue[i]
  var room:int=pc.Tickets.CASES[key][0]
- return "#%03d    %s    /    %s"%[key+1,pc.title(room),t("Remoto","Remote") if key in pc.Guide.REMOTE else t("Presencial","On site")]
+ return "#%03d    %s    /    %s"%[key+1,pc.title(room),(t("Remoto","Remote") if key in pc.Guide.REMOTE else t("Presencial","On site"))+(t("    /    Reabierto","    /    Reopened") if pc.shift.record(key).get("returned",false) else "")]
 
 func state_name(i:int) -> String:
  if i<pc.closed:return t("Resuelto","Resolved")
@@ -332,7 +332,7 @@ func ticket_view(i:int) -> void:
  render("tickets")
  ticket_list=i==-1
  if i==-1:
-  label(content,t("Bandeja de soporte","Support queue")+"    /    "+str(pc.closed)+" "+t("de 3 resueltos","of 3 resolved"),19,UI.MINT)
+  label(content,t("Bandeja de soporte","Support queue")+"    /    "+str(pc.closed)+" "+t("de %d resueltos","of %d resolved")%pc.total(),19,UI.MINT)
   for j in pc.queue.size():
    if not pc.shift.arrived(pc.queue[j]):continue
    var b:=button(content,"",ticket_view.bind(j))
@@ -346,7 +346,7 @@ func ticket_view(i:int) -> void:
    action(t("Abrir ofertas en Correo","View offers in Mail"),mail_view.bind(-1))
   elif pc.waiting():
    action(t("Adelantar hasta el próximo ticket","Skip to next ticket"),pc.wait_for_ticket)
-  elif pc.closed==3:
+  elif pc.closed==pc.total():
    action(t("Cerrar jornada","End shift"),end_shift)
   else:
    action(t("Continuar el ticket activo","Continue active ticket"),continue_case)
@@ -368,7 +368,7 @@ func ticket_view(i:int) -> void:
  action(t("Todos los tickets","All tickets"),ticket_view.bind(-1))
 
 func end_shift() -> void:
- if pc.closed!=3:return
+ if pc.closed!=pc.total():return
  pc.close_terminal()
  pc.end_shift()
 
@@ -377,8 +377,8 @@ func progress_text() -> String:
  if pc.phase==pc.Step.FIX:return pc.conclusion
  if not pc.questions:return t("Pregunta al usuario qué ocurrió.","Ask the user what happened.")
  if not pc.desk.logs_seen:return t("Revisa los registros del puesto.","Check the workstation logs.")
- if pc.tested.size()>=2:return t("Contrasta los resultados y elige una causa.","Compare the results and identify the cause.")
- return t("Pruebas realizadas","Tests run")+"   %d / 2"%pc.tested.size()
+ if not pc.tested.is_empty():return t("Elige una causa o gasta tiempo en otra prueba.","Pick a cause or spend time on another test.")
+ return t("Compara el chat con los registros. Prueba algo o elige una causa.","Compare the chat with the logs. Run a test or pick a cause.")
 
 func continue_case() -> void:
  if not pc.remote:
@@ -387,7 +387,7 @@ func continue_case() -> void:
  if pc.phase==pc.Step.FIX:pc.desk.solutions()
  elif not pc.questions:launch("chat")
  elif not pc.desk.logs_seen:launch("logs")
- elif pc.tested.size()>=2:pc.desk.hypotheses()
+ elif not pc.tested.is_empty():pc.desk.hypotheses()
  else:launch("console")
 
 func mail_view(i:int) -> void:
@@ -406,11 +406,11 @@ func mail_view(i:int) -> void:
    action(status+"     "+ticket_name(j),mail_view.bind(j))
   return
  if i==-2:
-  body_text(t("Operaciones    /    Plan diario\n\nAlex, hoy llegarán tres solicitudes. Elige el orden según la urgencia. Cada cierre fuera de plazo resta 5 puntos. Las presenciales requieren una visita. Para las remotas, inicia el chat, consulta los registros y contrasta dos pruebas.\n\n","Operations    /    Daily plan\n\nAlex, three requests will arrive today. Choose their order by urgency. Each late resolution costs 5 points. Visit users for on-site issues. For remote tickets, start a chat, review the logs and compare two tests.\n\n")+P.t(pc.FIRMS[pc.company].help))
+  body_text(t("Operaciones    /    Plan diario\n\nAlex, hoy llegarán %d solicitudes. Elige el orden según la urgencia. Cada cierre fuera de plazo resta 5 puntos.\n\n• Cada prueba gasta %d segundos y cada hipótesis equivocada resta 5 puntos. Si las pistas son claras, puedes diagnosticar sin probar.\n• En la mochila caben %d herramientas. Cámbialas en Soporte TI antes de salir.\n• Una vez por jornada, hasta el día 4, puedes dejar un arreglo provisional. Es rápido, pero baja la satisfacción y el caso suele volver al día siguiente como urgente.\n\n","Operations    /    Daily plan\n\nAlex, %d requests will arrive today. Choose their order by urgency. Each late resolution costs 5 points.\n\n• Each test takes %d seconds and each wrong theory costs 5 points. If the clues are clear, you can diagnose without testing.\n• Your backpack holds %d tools. Swap them in IT Support before you leave.\n• Once per shift, up to day 4, you can apply a temporary fix. It is quick, but it lowers satisfaction and the issue often returns the next day as urgent.\n\n")%[pc.total(),pc.TEST_SECONDS,pc.BAG]+P.t(pc.FIRMS[pc.company].help))
  else:
   var key:int=pc.queue[i]
   var room:int=pc.Tickets.CASES[key][0]
-  var author:int=1+((room+pc.company*3+key)%8) if key in pc.Guide.REMOTE else (room if pc.people.has(room) else 1)
+  var author:int=pc.requester(key)
   label(content,ticket_name(i),18,UI.MINT)
   body_text(pc.Guide.NAMES[author]+"    /    "+pc.title(room)+"\n\n"+P.t(pc.Guide.VOICES[author][0])+" "+P.t(pc.Tickets.CASES[key][3]))
   if pc.acknowledged & (1<<i):

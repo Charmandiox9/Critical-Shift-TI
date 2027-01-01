@@ -19,7 +19,7 @@ func restore(data:Variant) -> void:
 	count=0
 	pending=false
 	if data is Array and data.size()==3:
-		count=clampi(int(data[1]),0,15)
+		count=clampi(int(data[1]),0,19)
 		total=clampi(int(data[0]),0,100*count)
 		pending=bool(data[2])
 
@@ -28,6 +28,7 @@ func rate(item:Dictionary,limit:int,contacted:bool,person:int) -> void:
 	var value:=100 if contacted else 95
 	if item.late:value-=30
 	elif item.duration>limit*0.75:value-=10
+	if item.get("patched",false):value-=15
 	value=clampi(value-15*int(item.get("errors",0)),0,100)
 	item.rating=value
 	item.person=person
@@ -87,7 +88,8 @@ func rating_note(item:Dictionary,limit:int) -> String:
 	var reasons:=PackedStringArray()
 	if item.get("late",false):reasons.append(t("Fuera de plazo","Late resolution"))
 	elif item.duration>limit*0.75:reasons.append(t("Cerca del límite","Close to deadline"))
-	if item.get("errors",0)>0:reasons.append(t("Intentos fallidos","Failed fixes")+"  ×%d"%int(item.errors))
+	if item.get("errors",0)>0:reasons.append(t("Errores","Mistakes")+"  ×%d"%int(item.errors))
+	if item.get("patched",false):reasons.append(t("Arreglo provisional","Temporary fix"))
 	if not item.contacted:reasons.append(t("Faltó seguimiento","Limited follow-up"))
 	if reasons.is_empty():return t("Solución en el primer intento y buen seguimiento","First-time fix and good communication")
 	return "   ·   ".join(reasons)
@@ -110,7 +112,7 @@ func render(game) -> void:
 			rated+=1
 			sum+=int(item.rating)
 	var metrics:=band(list)
-	metric(metrics,t("Resueltos","Resolved"),"%d / 3"%game.closed,UI.MINT)
+	metric(metrics,t("Resueltos","Resolved"),"%d / %d"%[game.closed,game.total()],UI.MINT)
 	metric(metrics,t("Dentro de plazo","On time"),"%d / %d"%[on_time,known] if known else "—",UI.MINT)
 	metric(metrics,t("Tiempo medio","Avg. resolution"),game.shift.stamp(float(duration)/known) if known else "—",UI.WHITE)
 	metric(metrics,t("Satisfacción","Satisfaction"),"%d%%"%roundi(float(sum)/rated) if rated else "—",GOLD)

@@ -1,0 +1,192 @@
+extends SceneTree
+# Juega los 100 casos con todas sus causas y comprueba las reglas de la jornada.
+# Escribe una partida, así que solo corre con una carpeta de datos aparte. Ver pruebas/correr.sh.
+# Partes: 0 a 3 juegan los casos de cada empresa y "reglas" comprueba mochila, pruebas y provisionales.
+var g
+var failures:=0
+
+func _initialize() -> void:
+	if not OS.get_user_data_dir().contains("prueba-shift"):
+		print("No se ejecutó: usa una carpeta de datos llamada prueba-shift.")
+		quit(2)
+		return
+	run()
+
+func check(ok:bool,what:String) -> void:
+	if ok:return
+	failures+=1
+	print("FALLA  ",what)
+
+func open_game() -> void:
+	g=load("res://scenes/carrera.tscn").instantiate()
+	root.add_child(g)
+	await process_frame
+	g.set_physics_process(false)
+
+func close_game() -> void:
+	root.remove_child(g)
+	g.free()
+
+func start(company:int,day:int,queue:Array) -> void:
+	g.close_terminal()
+	g.company=company
+	g.day=day
+	g.cycle=1
+	g.closed=0
+	g.mistakes=0
+	g.reviewing=false
+	g.performance.restore(null)
+	g.reset_inquiry()
+	g.queue=queue.duplicate()
+	g.shift.begin(g.queue,0)
+	g.build()
+
+func others(key:int) -> Array:
+	var result:=[key]
+	for k in 5:
+		var n:int=int(key/5)*5+k
+		if n!=key and result.size()<3:result.append(n)
+	return result
+
+func force(cause:int) -> void:
+	g.cause=cause
+	g.command=cause if cause>=0 else -1
+	g.tool=maxi(0,-cause-1)
+
+func use() -> void:
+	g.player.position=g.origin
+	g.cooldown=0
+	g.interact()
+
+func solve(key:int,cause:int) -> void:
+	if g.remote:
+		g.cause=cause
+		g.desktop.enter(g)
+		g.desk.ask(0)
+		g.desk.ask(1)
+		g.desk.logs()
+		g.desk.console()
+		g.desk.execute(g.P.row(g.desk.DATA[cause])[1])
+		g.desk.confirm(cause)
+		g.desk.apply_fix(cause)
+		g.close_terminal()
+		return
+	force(cause)
+	use()
+	check(g.terminal_open,"caso %d: el usuario no responde"%(key+1))
+	g.ask(0)
+	g.ask(1)
+	g.begin_test()
+	use()
+	g.diagnose(cause)
+	g.confirm_cause(cause)
+	g.close_terminal()
+	if cause<0:
+		g.bag=[g.tool]
+		g.selected=g.tool
+		use()
+	else:
+		use()
+		g.submit(g.P.row(g.COMMANDS[cause])[0])
+
+func run() -> void:
+	var args:=OS.get_cmdline_user_args()
+	var part:String="reglas" if args.is_empty() else args[0]
+	await open_game()
+	if part=="reglas":await rules()
+	else:cases(int(part))
+	close_game()
+	DirAccess.remove_absolute("user://carrera_1.json")
+	print("PRUEBA ",part,"  ","PASA" if failures==0 else "NO PASA (%d)"%failures)
+	quit(0 if failures==0 else 1)
+
+func cases(firm:int) -> void:
+	var played:=0
+	for key in range(firm*25,firm*25+25):
+		var company:=int(key/25)
+		var day:=int(key%25/5)+1
+		var options:Array=g.desk.CASES[key] if key in g.Guide.REMOTE else g.Guide.CAUSES[key]
+		for cause in options:
+			start(company,day,others(key))
+			solve(key,cause)
+			played+=1
+			check(g.closed==1 and g.mistakes==0,"caso %d, causa %d: no se resuelve limpio"%[key+1,cause])
+			check(g.shift.record(key).get("rating",0)==100,"caso %d, causa %d: valoración %s"%[key+1,cause,g.shift.record(key).get("rating")])
+		check(key in g.Guide.REMOTE or g.people.has(g.requester(key)),"caso %d: la persona no está en la sede"%(key+1))
+	print("Casos y causas jugados: ",played)
+
+func rules() -> void:
+	# Probar gasta plazo, fallar una hipótesis resta puntos.
+	start(0,1,[0,1,2])
+	force(-1)
+	g.questions=3
+	g.phase=g.Step.TEST
+	var before:float=g.shift.elapsed
+	g.diagnose(-1)
+	check(g.shift.elapsed==before+g.TEST_SECONDS,"la prueba no gasta plazo")
+	g.confirm_cause(-2)
+	check(g.mistakes==1,"la hipótesis equivocada no resta")
+	g.reset_inquiry()
+	g.phase=g.Step.TEST
+	g.incident=0
+	force(-1)
+	g.confirm_cause(-1)
+	check(g.phase==g.Step.FIX,"no permite diagnosticar solo con las pistas")
+
+	# La mochila solo cambia en TI y sin la herramienta no hay intento ni castigo.
+	start(0,5,[20,23,24])
+	g.bag=[0,1,2]
+	g.selected=1
+	g.player.position=g.get_node("Piso").map_to_local(g.center(1))
+	g.select_tool(4)
+	check(g.bag==[0,1,2],"la mochila cambió fuera de TI")
+	g.player.position=g.get_node("Piso").map_to_local(g.center(0))
+	g.select_tool(4)
+	check(g.bag==[0,4,2] and g.selected==4,"la mochila no cambió en TI")
+	start(0,2,[6,5,7])
+	force(-4)
+	g.bag=[0,1]
+	g.selected=0
+	g.questions=3
+	g.phase=g.Step.FIX
+	g.point_to_step()
+	use()
+	check(g.terminal_open and g.mistakes==0 and g.closed==0,"falta la herramienta y no avisa")
+
+	# El arreglo provisional vuelve al día siguiente como cuarto caso, con la misma causa.
+	g.patch()
+	check(g.closed==1 and g.shift.record(6).patched,"el arreglo provisional no cierra el caso")
+	check(g.shift.record(6).rating==85,"valoración provisional %s"%g.shift.record(6).rating)
+	g.questions=1
+	check(not g.can_patch(),"permite dos arreglos provisionales en un día")
+	g.shift.record(6).back=true
+	g.closed=3
+	g.end_shift()
+	g.advance_report()
+	check(g.day==3 and g.total()==4 and g.queue[0]==6,"el caso no volvió: %s"%[g.queue])
+	check(g.cause==-4 and g.ticket_id==6,"el caso volvió con otra causa")
+	g.questions=1
+	check(not g.can_patch(),"permite otro provisional en un caso reabierto")
+	var saved:Array=g.queue.duplicate()
+	var bag:Array=g.bag.duplicate()
+	g.save()
+	close_game()
+	await open_game()
+	check(g.queue==saved and g.bag==bag and g.cause==-4,"la partida no recupera cola, mochila o causa")
+	check(g.shift.record(6).get("returned",false),"la partida olvida que el caso volvió")
+	g.shift.elapsed=100
+	for i in 4:g.finish_case("")
+	check(g.closed==4,"la jornada de cuatro casos no termina")
+	g.end_shift()
+	check(g.reviewing,"no abre el informe de cuatro casos")
+	g.advance_report()
+	check(g.day==4 and g.total()==3,"un caso resuelto volvió otra vez")
+	g.day=5
+	g.questions=1
+	check(not g.can_patch(),"permite provisional el último día")
+
+	# Una partida anterior a la mochila sigue cargando.
+	g.day=4
+	var old:Array=g.snapshot().slice(0,21)
+	g.restore_state(old)
+	check(g.bag.size()==3 and g.selected in g.bag,"partida antigua: mochila %s"%[g.bag])

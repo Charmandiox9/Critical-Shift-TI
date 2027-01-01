@@ -12,6 +12,10 @@ func begin(queue:Array,closed:int,legacy:=false) -> void:
  var times:=[0,randi_range(30,45),randi_range(65,90)]
  var levels:=[0,1,2]
  levels.shuffle()
+ # Un caso que vuelve se suma a los tres del día, abre la jornada y es urgente.
+ if queue.size()>3:
+  times=[0,randi_range(15,25),randi_range(35,50),randi_range(65,90)]
+  levels.push_front(0)
  for i in queue.size():
   var arrival:int=0 if legacy or i<=closed else times[i]
   cases[str(queue[i])]={"at":arrival,"priority":levels[i],"duration":-1,"data":[],"draft":""}

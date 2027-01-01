@@ -14,14 +14,14 @@ Acércate al PC de TI y pulsa **E** o usa el botón **PC de Alex**. Si el equipo
 
 - **Tickets** muestra los encargos recibidos. Abre uno en cola o en pausa y pulsa **Atender ahora** para cambiar el objetivo. Conservas las preguntas, el diagnóstico, las pruebas y el borrador de consola de cada caso.
 - **Correo** contiene el resumen de operaciones y las solicitudes de los usuarios. Puedes confirmar la recepción y abrir el ticket asociado. Las respuestas se guardan con la partida.
-- Para casos remotos, pregunta en **Chat**, revisa **Registros** y ejecuta dos pruebas distintas en **Consola**. Compara los resultados antes de elegir una causa y una solución. Los comandos se simulan dentro del juego.
+- Para casos remotos, pregunta en **Chat**, revisa **Registros** y elige una causa. Si dudas, ejecuta pruebas en **Consola**; cada una gasta 30 segundos del plazo. Los comandos se simulan dentro del juego.
 - **Manual** muestra los comandos disponibles y permite consultar las notas del caso remoto. Los atajos predeterminados son **F1** y **F2**.
 
 Arrastra una ventana por su barra superior. Pulsa **−** para minimizarla, usa la barra de tareas para recuperarla o pulsa **×** para cerrarla. **Escritorio** minimiza todas las ventanas. **Esc** vuelve a la oficina.
 
 ## Llegadas y plazos
 
-Cada jornada trae tres tickets. El primero llega al empezar, el segundo entre los 30 y 45 segundos y el último entre los 65 y 90 segundos. Si no quedan solicitudes disponibles, abre Tickets y pulsa **Adelantar hasta el próximo ticket**.
+Cada jornada trae tres tickets, o cuatro si vuelve un arreglo provisional del día anterior. Sin casos reabiertos, el primero llega al empezar, el segundo entre los 30 y 45 segundos y el último entre los 65 y 90 segundos. Si no quedan solicitudes disponibles, abre Tickets y pulsa **Adelantar hasta el próximo ticket**.
 
 | Urgencia | Plazo desde la llegada |
 | --- | --- |
@@ -31,9 +31,15 @@ Cada jornada trae tres tickets. El primero llega al empezar, el segundo entre lo
 
 Los avisos aparecen al recibir el ticket, cuando quedan 30 segundos y al vencer el plazo. El reloj sigue avanzando al investigar, conversar y cambiar de caso. Se detiene al pausar la partida o salir del juego. Un ticket vencido se puede resolver y resta 5 puntos al cerrarlo. La bandeja muestra el tiempo total desde que llegó hasta que se cerró.
 
+## Decisiones
+
+- **Probar o deducir.** Cada prueba gasta 30 segundos y cada hipótesis equivocada resta 5 puntos. Puedes diagnosticar solo con lo que te contaron.
+- **Mochila.** Lleva hasta tres herramientas. Pulsa **1–7** en Soporte TI para guardarlas. Con la mochila llena, la nueva reemplaza a la que tienes en la mano.
+- **Arreglo provisional.** Una vez por jornada, hasta el día 4, cierra un caso en 10 segundos sin diagnóstico ni herramienta. Resta 15 de satisfacción y 6 de cada 10 vuelven al día siguiente como cuarto ticket, urgente y con la misma causa.
+
 ## Cierre de jornada
 
-Tras resolver los tres tickets, vuelve al centro de TI o usa **Cerrar jornada** en el escritorio. Revisa los tiempos, la satisfacción por usuario y el aumento estimado. Al quinto día, abre **Correo** en el PC de Alex para comparar las condiciones, negociar el sueldo y firmar o rechazar cada oferta. [Cómo se calcula el desempeño](CARRERA.md#evaluación-y-movilidad).
+Tras resolver todos los tickets, vuelve al centro de TI o usa **Cerrar jornada** en el escritorio. Revisa los tiempos, la satisfacción por usuario y el aumento estimado. Al quinto día, abre **Correo** en el PC de Alex para comparar las condiciones, negociar el sueldo y firmar o rechazar cada oferta. [Cómo se calcula el desempeño](CARRERA.md#evaluación-y-movilidad).
 
 ## Configuración
 
@@ -44,6 +50,10 @@ Tras resolver los tres tickets, vuelve al centro de TI o usa **Cerrar jornada** 
 - **Teclas** permite reasignar el movimiento, correr, interactuar, consultar el manual y las notas, y elegir las siete herramientas. Si eliges una tecla ocupada, las dos acciones intercambian sus teclas. Las flechas siguen disponibles para caminar.
 
 **Aplicar y volver** guarda las preferencias en `user://settings.cfg`. **Cancelar** descarta los cambios. La partida se guarda por separado en `user://carrera_1.json`.
+
+## Pruebas
+
+`GODOT=/ruta/godot_console.exe bash pruebas/correr.sh` juega en Git Bash los 100 casos con todas sus causas y comprueba las reglas. Usa carpetas de datos aparte, sin tocar tu partida.
 
 ## Escenas y guías
 
