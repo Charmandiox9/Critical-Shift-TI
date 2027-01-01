@@ -3,6 +3,8 @@ extends RefCounted
 const P=preload("res://scripts/preferencias.gd")
 const UI=preload("res://scripts/interfaz.gd")
 const Career=preload("res://scripts/carrera.gd")
+const Portrait=preload("res://scripts/retrato.gd")
+const Plan=preload("res://scripts/plano.gd")
 const Shift=preload("res://scripts/turno.gd")
 const BASE="res://assets/oficina/"
 const SOFT=Color("b4c4df")
@@ -14,7 +16,7 @@ static func t(es:String,en:String) -> String:
 
 static func render(page:VBoxContainer,index:int) -> void:
 	var data:Dictionary=content(index)
-	line(page,data.title,29,UI.WHITE)
+	line(page,data.title,29,UI.WHITE).add_theme_font_override("font",UI.font("bold"))
 	stage(page,data.steps)
 	for text in data.notes:
 		var note:=line(page,text,18,SOFT)
@@ -92,12 +94,20 @@ static func stage(page:VBoxContainer,steps:Array) -> void:
 		card.add_child(column)
 		picture(column,step[0])
 		var heading:=line(column,step[1],21,GOLD)
+		heading.add_theme_font_override("font",UI.font("bold"))
 		heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		var detail:=line(column,step[2],17,UI.WHITE)
 		detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 static func picture(parent:Control,art:String) -> void:
+	if ":" in art and P.values.view!=0:
+		var parts:=art.split(":")
+		var person:=Portrait.new()
+		person.custom_minimum_size=Vector2(0,144)
+		parent.add_child(person)
+		person.body(Plan.PEOPLE.find(parts[0]),parts[1].get_slice("_",0))
+		return
 	var image:=TextureRect.new()
 	image.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE

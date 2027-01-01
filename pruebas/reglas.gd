@@ -214,6 +214,13 @@ func stroll(v:Vector2,frames:=20) -> Vector2:
 		g.world.walk(v,false,false)
 	return g.world.where()-from
 
+func press(code:int) -> InputEventKey:
+	var key:=InputEventKey.new()
+	key.keycode=code
+	key.physical_keycode=code
+	key.pressed=true
+	return key
+
 func controls() -> void:
 	# Las teclas siguen la pantalla: arriba resta columna y fila por igual; derecha suma una y resta la otra.
 	start(0,1,[0,1,2])
@@ -249,6 +256,22 @@ func controls() -> void:
 	check(g.big_map.visible and g.terminal_open,"M no abre el mapa")
 	g._unhandled_key_input(key)
 	check(not g.big_map.visible and not g.terminal_open,"M no cierra el mapa")
+
+	# Las respuestas se eligen con su número, en el diálogo y en el PC, y Esc sale.
+	start(0,1,[0,1,2])
+	g.contact()
+	g._input(press(KEY_2))
+	check(g.questions==2,"la tecla 2 no elige la segunda pregunta: %d"%g.questions)
+	g._input(press(KEY_9))
+	check(g.questions==2 and g.terminal_open,"una tecla sin respuesta hizo algo")
+	g._input(press(KEY_ESCAPE))
+	check(not g.terminal_open,"Esc no cierra el diálogo")
+	start(0,1,[2,0,1])
+	g.desktop.enter(g)
+	g.desk.chat()
+	g.desktop._input(press(KEY_1))
+	check(g.questions==1,"la tecla 1 no pregunta en el chat del PC: %d"%g.questions)
+	g.close_terminal()
 
 	# Las teclas guardadas antes de existir el mapa se conservan.
 	var old:Array=g.P.DEFAULT.slice(0,15)

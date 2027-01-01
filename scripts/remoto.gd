@@ -1,5 +1,6 @@
 extends RefCounted
 const P=preload("res://scripts/preferencias.gd")
+const UI=preload("res://scripts/interfaz.gd")
 
 # Causa, comando, etiqueta, observación, registro, hallazgo, control, reparación y respuesta.
 const DATA = [
@@ -94,14 +95,19 @@ func setup(host) -> void:
 func person() -> String:
  return pc.Guide.NAMES[pc.reporter]
 
-func header() -> String:
- return P.t("PC de Alex   /   ")+pc.symptom
-
-func panel(body:String,app:="console") -> void:
+func panel(blocks:Array,app:="console") -> void:
  typing=false
- if pc.desktop.visible:pc.desktop.remote_view(app,header()+"\n\n"+body)
- else:pc.panel(header()+"\n\n"+body)
+ if pc.desktop.visible:pc.desktop.remote_view(app,blocks)
+ else:pc.panel(blocks)
  pc.world.pose("teclear")
+
+# Chat, registros, diagnóstico y solución: en cuál va el caso.
+func stage() -> int:
+ if pc.phase==pc.Step.FIX:return 3
+ return 0 if pc.questions==0 else (2 if logs_seen else 1)
+
+func stages() -> Array:
+ return ["Chat",pc.tx("Registros","Logs"),pc.tx("Diagnóstico","Diagnosis"),pc.tx("Solución","Fix")]
 
 func open() -> void:
  pc.music.cue("terminal")
@@ -116,31 +122,47 @@ func dashboard() -> void:
  if pc.phase==pc.Step.FIX:
   solutions()
   return
- panel(P.t("Sesión remota    ·    Chat ✓    ·    Registros ")+("✓" if logs_seen else P.t("pendientes"))+P.t("    ·    Pruebas %d")%pc.tested.size()+"\n"+report(),"tickets")
- pc.terminal_button(P.t("Conversar con ")+person(),chat)
- pc.terminal_button(P.t("Revisar registros"),logs)
- if logs_seen and pc.phase!=pc.Step.FIX:pc.terminal_button(P.t("Ejecutar comandos de diagnóstico"),console)
- if logs_seen:pc.terminal_button(P.t("Elegir diagnóstico"),hypotheses)
+ var blocks:=[["title",pc.symptom]]+clues()
+ if not logs_seen:blocks.append(["soft",pc.tx("Falta revisar los registros del puesto.","The workstation logs still need checking.")])
+ panel(blocks,"tickets")
+ pc.terminal_button(P.t("Conversar con ")+person(),chat,"done" if pc.questions==7 else "ask")
+ pc.terminal_button(P.t("Revisar registros"),logs,"done" if logs_seen else "")
+ if logs_seen:
+  pc.terminal_button(P.t("Abrir consola"),console,"test","%d s"%pc.TEST_SECONDS)
+  pc.terminal_button(P.t("Elegir diagnóstico"),hypotheses,"go")
  pc.patch_button()
- pc.terminal_button(P.t("Cerrar sesión"),pc.close_terminal)
+ pc.terminal_button(P.t("Cerrar sesión"),pc.close_terminal,"back")
 
-func chat_history() -> String:
- var lines:=PackedStringArray()
- var answers:Array=[P.row(DATA[pc.cause])[3],P.t("Empezó cerca de las 09:12. A primera hora funcionaba."), P.t("Mi sospecha es «")+P.row(DATA[pc.guess])[0]+P.t("», aunque puedo equivocarme.")]
+func answers() -> Array:
+ return [P.row(DATA[pc.cause])[3],P.t("Empezó cerca de las 09:12. A primera hora funcionaba."),P.t("Mi sospecha es «")+P.row(DATA[pc.guess])[0]+P.t("», aunque puedo equivocarme.")]
+
+# Todo lo averiguado, en el orden en que sirve para decidir.
+func clues() -> Array:
+ var list:=[]
+ var said:=[P.row(DATA[pc.cause])[3],answers()[1],P.row(DATA[pc.guess])[0]]
+ var names:=[pc.tx("Observó","Saw"),pc.tx("Desde","Since"),pc.tx("Sospecha","Suspects")]
  for i in 3:
-  if pc.questions & (1<<i):
-   lines.append("Alex   "+topics()[i]+"\n"+person()+"   "+answers[i])
- return "\n".join(lines)
+  if pc.questions & (1<<i):list.append(["fact",names[i],said[i],[UI.MINT,UI.SKY,UI.GOLD][i]])
+ if logs_seen:list.append(["fact",pc.tx("Registro","Log"),"09:12  "+P.row(DATA[pc.cause])[4],UI.WHITE])
+ for key in pc.tested:
+  var row:Array=P.row(DATA[key])
+  list.append(["fact",pc.tx("Prueba","Test"),row[1]+":  "+row[5 if key==pc.cause else 6],UI.WHITE])
+ return list
 
 func topics() -> Array:
  return [P.t("¿Qué pasa cuando lo intentas de nuevo?"),P.t("¿Desde qué hora ocurre?"),P.t("¿Qué crees que está fallando?")]
 
 func chat() -> void:
- panel("Chat   ·   "+person()+"    "+P.t(pc.Guide.VOICES[pc.reporter][0])+"\n"+chat_history(),"chat")
+ var who:=person()
+ var blocks:=[["say",who,P.t(pc.Guide.VOICES[pc.reporter][0])+" "+pc.symptom,false]]
  for i in 3:
-  if not (pc.questions & (1<<i)):pc.terminal_button(topics()[i],ask.bind(i))
- if pc.questions!=0:pc.terminal_button(P.t("Volver al escritorio"),dashboard)
- pc.terminal_button(P.t("Cerrar sesión"),pc.close_terminal)
+  if pc.questions & (1<<i):blocks+=[["say","Alex",topics()[i],true],["say",who,answers()[i],false]]
+ panel(blocks,"chat")
+ for i in 3:
+  if not (pc.questions & (1<<i)):pc.terminal_button(topics()[i],ask.bind(i),"ask")
+ if pc.questions!=0 and not logs_seen:pc.terminal_button(P.t("Revisar registros"),logs,"go")
+ if pc.questions!=0:pc.terminal_button(P.t("Volver al escritorio"),dashboard,"back")
+ pc.terminal_button(P.t("Cerrar sesión"),pc.close_terminal,"back")
 
 func ask(i:int) -> void:
  pc.questions|=1<<i
@@ -148,48 +170,57 @@ func ask(i:int) -> void:
  pc.save()
  chat()
 
-func entries() -> String:
- return P.t("08:54   INFO    Inicio normal del servicio\n09:03   AVISO   Demora en la consulta de inventario\n09:04   OK       Inventario actualizado\n09:12   AVISO   ")+P.row(DATA[pc.cause])[4]+P.t("\n09:14   INFO    Solicitud de soporte recibida")
+func entries() -> Array:
+ var warn:String=pc.tx("AVISO","WARN")
+ return [["log","08:54","INFO",pc.tx("Inicio normal del servicio","Service started normally")],
+  ["log","09:03",warn,pc.tx("Demora en la consulta de inventario","Inventory query delayed")],
+  ["log","09:04","OK",pc.tx("Inventario actualizado","Inventory updated")],
+  ["log","09:12",warn,P.row(DATA[pc.cause])[4]],
+  ["log","09:14","INFO",pc.tx("Solicitud de soporte recibida","Support request received")]]
 
 func logs() -> void:
  if pc.questions==0:return
  logs_seen=true
  if pc.phase!=pc.Step.FIX:pc.phase=pc.Step.TEST
  pc.save()
- panel(P.t("Registros del puesto   ·   Compara la hora del fallo con los avisos.\n")+entries(),"logs")
- pc.terminal_button(P.t("Abrir consola"),console)
- pc.terminal_button(P.t("Volver al escritorio"),dashboard)
+ panel([["soft",pc.tx("Compara la hora del fallo con los avisos.","Compare the time of the failure with the warnings.")]]+entries(),"logs")
+ if pc.phase!=pc.Step.FIX:
+  pc.terminal_button(P.t("Abrir consola"),console,"test","%d s"%pc.TEST_SECONDS)
+  pc.terminal_button(P.t("Elegir diagnóstico"),hypotheses,"go")
+ pc.terminal_button(P.t("Volver al escritorio"),dashboard,"back")
 
-func report() -> String:
- var lines:=PackedStringArray()
- for key in pc.tested:
+func report() -> Array:
+ return pc.tested.map(func(key):
   var row:Array=P.row(DATA[key])
-  lines.append("> "+row[1]+"    "+row[5 if key==pc.cause else 6])
- return "\n".join(lines)
+  return ["cmd",row[1],row[5 if key==pc.cause else 6]])
 
 func notes() -> void:
- panel(chat_history()+"\n"+("09:12   "+P.row(DATA[pc.cause])[4] if logs_seen else P.t("Sin registros revisados"))+"\n"+report()+"\n"+pc.conclusion,"guide")
- pc.terminal_button(P.t("Cerrar notas"),pc.close_terminal)
+ var blocks:=[["title",pc.tx("Notas de Alex","Alex's notes")],["text",pc.symptom]]+clues()
+ if pc.conclusion!="":blocks.append(["good",P.t("Diagnóstico confirmado · ")+pc.conclusion])
+ panel(blocks,"guide")
+ pc.terminal_button(P.t("Cerrar notas"),pc.close_terminal,"back")
 
 func manual() -> void:
- var body:String=P.t("Manual de diagnóstico remoto   ·   ")+pc.title(pc.mission)
- for key in CASES[pc.ticket_id]:
-  body+="\n\n"+P.row(DATA[key])[1]+"    ·    "+P.row(DATA[key])[2]
- if pc.desktop.visible:panel(body,"guide")
- else:panel(body+pc.tx("\n\nRegresa al PC y ejecuta la consulta que mejor encaje con el chat y los registros.","\n\nReturn to the PC and run the query that best fits the chat and logs."),"guide")
- pc.terminal_button(P.t("Cerrar manual"),pc.close_terminal)
+ var blocks:=[["title",pc.tx("Comandos para este caso","Commands for this case")]]
+ for key in CASES[pc.ticket_id]:blocks.append(["cmd",P.row(DATA[key])[1],P.row(DATA[key])[2]])
+ if not pc.desktop.visible:blocks.append(["soft",pc.tx("Regresa al PC y ejecuta la consulta que mejor encaje con el chat y los registros.","Return to the PC and run the query that best fits the chat and logs.")])
+ panel(blocks,"guide")
+ pc.terminal_button(P.t("Cerrar manual"),pc.close_terminal,"back")
 
-func console(message:String="") -> void:
+func console(message:String="",wrong:=false) -> void:
  if not logs_seen or pc.phase!=pc.Step.TEST:return
- var tip:String=[pc.tx("Cada consulta gasta %d s.","Each query takes %d s.")%pc.TEST_SECONDS,pc.tx("Cada consulta gasta %d s.","Each query takes %d s.")%pc.TEST_SECONDS,P.t("Completa los comandos. Pistas disponibles abajo."),P.t("Escribe de memoria. Pulsa Esc y consulta {6} si necesitas estudiar.")][pc.company]
- if pc.company==3 and pc.desktop.visible:tip=pc.desktop.t("Escribe de memoria o abre el Manual.","Type from memory or open the Manual.")
+ var tip:String=pc.tx("Ejecuta la consulta que mejor encaje con lo que sabes.","Run the query that best fits what you know.")
  if pc.company==2:
-  for key in CASES[pc.ticket_id]:tip+="  "+P.row(DATA[key])[1].get_slice(" ",0)+"…"
- panel(P.t("Consola simulada   ·   ")+tip+"\n"+report()+"\n"+message)
+  tip=P.t("Completa los comandos. Pistas disponibles abajo.")
+  for key in CASES[pc.ticket_id]:tip+="   "+P.row(DATA[key])[1].get_slice(" ",0)+"…"
+ elif pc.company==3:tip=pc.tx("Escribe el comando de memoria o abre el Manual.","Type the command from memory or open the Manual.")
+ var blocks:=[["soft",tip+"  "+pc.tx("Cada consulta gasta %d s.","Each query takes %d s.")%pc.TEST_SECONDS]]+report()
+ if message!="":blocks.append(["bad" if wrong else "good",message])
+ panel(blocks)
  if pc.company<2:
   for key in CASES[pc.ticket_id]:
    if key not in pc.tested:
-    pc.terminal_button(P.row(DATA[key])[1]+("   ·   "+P.row(DATA[key])[2] if pc.company==0 else ""),execute.bind(P.row(DATA[key])[1]))
+    pc.terminal_button(P.row(DATA[key])[1]+("   ·   "+P.row(DATA[key])[2] if pc.company==0 else ""),execute.bind(P.row(DATA[key])[1]),"test","%d s"%pc.TEST_SECONDS)
  else:
   typing=true
   if pc.desktop.visible:pc.desktop.command_input()
@@ -199,9 +230,9 @@ func console(message:String="") -> void:
    pc.prompt.placeholder_text=P.t("Comando de diagnóstico")
    pc.prompt.grab_focus()
    pc.terminal_button(P.t("Ejecutar"),pc.submit_input)
- pc.terminal_button(P.t("Elegir diagnóstico"),hypotheses)
+ pc.terminal_button(P.t("Elegir diagnóstico"),hypotheses,"go")
  pc.patch_button()
- pc.terminal_button(P.t("Volver al escritorio"),dashboard)
+ pc.terminal_button(P.t("Volver al escritorio"),dashboard,"back")
 
 func execute(value:String) -> void:
  if not pc.terminal_open or not logs_seen or pc.phase!=pc.Step.TEST:return
@@ -209,7 +240,7 @@ func execute(value:String) -> void:
  for key in CASES[pc.ticket_id]:
   if clean==P.row(DATA[key])[1]:
    if key in pc.tested:
-    console(P.t("Ya registraste esa prueba. Elige otra."))
+    console(P.t("Ya registraste esa prueba. Elige otra."),true)
     return
    pc.tested.append(key)
    pc.advance_shift(pc.TEST_SECONDS)
@@ -217,17 +248,19 @@ func execute(value:String) -> void:
    pc.save()
    console(P.t("Resultado guardado en las notas de Alex."))
    return
- if pc.desktop.visible:console(pc.desktop.t("Comando desconocido. Consulta el Manual.","Unknown command. Check the Manual."))
- else:console(P.t("Comando desconocido para esta sesión. Revisa el manual con {6} fuera del PC."))
+ if pc.desktop.visible:console(pc.desktop.t("Comando desconocido. Consulta el Manual.","Unknown command. Check the Manual."),true)
+ else:console(P.t("Comando desconocido para esta sesión. Revisa el manual con {6} fuera del PC."),true)
 
 func hypotheses(message:String="") -> void:
  if pc.phase==pc.Step.FIX:
   solutions()
   return
  if not logs_seen:return
- panel(P.t("¿Qué explica el incidente?\n")+chat_history()+"\n09:12   "+P.row(DATA[pc.cause])[4]+"\n"+report()+"\n"+message)
- for key in CASES[pc.ticket_id]:pc.terminal_button(P.row(DATA[key])[0],confirm.bind(key))
- pc.terminal_button(P.t("Revisar pruebas"),dashboard)
+ var blocks:=[["title",P.t("¿Qué explica el incidente?\n").strip_edges()]]+clues()
+ if message!="":blocks.append(["bad",message])
+ panel(blocks)
+ for key in CASES[pc.ticket_id]:pc.terminal_button(P.row(DATA[key])[0],confirm.bind(key),"pick")
+ pc.terminal_button(P.t("Revisar pruebas"),dashboard,"back")
 
 func confirm(key:int) -> void:
  if not logs_seen or pc.phase!=pc.Step.TEST:return
@@ -244,13 +277,15 @@ func confirm(key:int) -> void:
 
 func solutions(message:String="") -> void:
  if pc.phase!=pc.Step.FIX:return
- var reply:=""
- if (pc.questions & 4) and pc.guess!=pc.cause:reply=person()+P.t("   Entonces mi sospecha era equivocada. Gracias por comprobarlo.")
- panel(P.t("Diagnóstico confirmado   ·   ")+pc.conclusion+"\n"+reply+"\n"+message)
+ var blocks:=[["good",P.t("Diagnóstico confirmado · ")+pc.conclusion]]
+ if (pc.questions & 4) and pc.guess!=pc.cause:blocks.append(["say",person(),P.t("   Entonces mi sospecha era equivocada. Gracias por comprobarlo.").strip_edges(),false])
+ if message!="":blocks.append(["bad",message])
+ blocks.append(["soft",pc.tx("Aplica la solución que corresponde a la causa.","Apply the fix that matches the cause.")])
+ panel(blocks)
  var options:Array=CASES[pc.ticket_id].duplicate()
  options.shuffle()
- for key in options:pc.terminal_button(P.row(DATA[key])[7],apply_fix.bind(key))
- pc.terminal_button(P.t("Dejar pendiente"),pc.close_terminal)
+ for key in options:pc.terminal_button(P.row(DATA[key])[7],apply_fix.bind(key),"fix")
+ pc.terminal_button(P.t("Dejar pendiente"),pc.close_terminal,"back")
 
 func apply_fix(key:int) -> void:
  if pc.phase!=pc.Step.FIX or not pc.terminal_open or not logs_seen:return
@@ -266,4 +301,4 @@ func apply_fix(key:int) -> void:
  pc.finish_case(reply)
  if reopen:
   pc.desktop.enter(pc)
-  pc.desktop.body_text(reply)
+  pc.desktop.announce(reply)

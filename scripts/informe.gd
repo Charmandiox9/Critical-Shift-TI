@@ -79,9 +79,29 @@ func band(parent:Control) -> HBoxContainer:
 func metric(row:Control,title:String,value:String,color:Color) -> void:
 	var column:=VBoxContainer.new()
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation",-4)
 	row.add_child(column)
 	line(column,title,15,SOFT)
-	line(column,value,23,color)
+	UI.text(column,value,28,color,"bold")
+
+# Barra del ciclo con las dos metas de aumento marcadas.
+func meter(parent:Control,points:int) -> void:
+	var bar:=Control.new()
+	bar.custom_minimum_size.y=46
+	bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	parent.add_child(bar)
+	bar.draw.connect(func():
+		var width:float=bar.size.x
+		bar.draw_style_box(UI.card(Color("0b1428"),0,5),Rect2(0,26,width,12))
+		if points>0:bar.draw_style_box(UI.card(UI.MINT if points>=75 else GOLD,0,5),Rect2(0,26,width*points/100.0,12))
+		for goal in [75,95]:
+			var x:float=width*goal/100.0
+			var reached:bool=points>=goal
+			bar.draw_rect(Rect2(x-1,22,2,20),UI.WHITE)
+			var words:="%d: +%s"%[goal,money(increase(goal))]
+			var font:=UI.font("bold")
+			var wide:=font.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+			bar.draw_string(font,Vector2(minf(x-wide/2,width-wide),15),words,HORIZONTAL_ALIGNMENT_LEFT,-1,14,UI.MINT if reached else SOFT))
 
 func rating_note(item:Dictionary,limit:int) -> String:
 	if not item.has("rating"):return ""
@@ -96,7 +116,7 @@ func rating_note(item:Dictionary,limit:int) -> String:
 
 func render(game) -> void:
 	var list:VBoxContainer=game.choices
-	game.contract_title.text=t("CIERRE DE JORNADA","SHIFT SUMMARY")+"    /    "+game.FIRMS[game.company].name+"    /    "+t("Día ","Day ")+str(game.day)+" / 5"
+	game.contract_title.text=t("Fin de la jornada","End of shift")+"   ·   "+game.FIRMS[game.company].name+"   ·   "+t("Día %d de 5","Day %d of 5")%game.day
 	var duration:=0
 	var rated:=0
 	var sum:=0
@@ -111,6 +131,8 @@ func render(game) -> void:
 		if item.has("rating"):
 			rated+=1
 			sum+=int(item.rating)
+	# Con un caso reabierto son cuatro filas: se juntan para que quepa todo.
+	list.add_theme_constant_override("separation",4 if game.total()>3 else 8)
 	var metrics:=band(list)
 	metric(metrics,t("Resueltos","Resolved"),"%d / %d"%[game.closed,game.total()],UI.MINT)
 	metric(metrics,t("Dentro de plazo","On time"),"%d / %d"%[on_time,known] if known else "—",UI.MINT)
@@ -122,38 +144,50 @@ func render(game) -> void:
 		var row:=band(list)
 		var details:=VBoxContainer.new()
 		details.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		details.add_theme_constant_override("separation",0)
 		row.add_child(details)
-		var who:String=game.Guide.NAMES[int(item.person)]+"   /   " if item.has("person") else ""
-		var heading:String="#%03d   ·   "%(key+1)+who+game.title(ticket[0])+"   ·   "+game.shift.priority(key)
-		line(details,heading,16,game.shift.color(key))
-		var text:=line(details,P.t(ticket[3]),16,UI.WHITE)
-		text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		var top:=HBoxContainer.new()
+		top.add_theme_constant_override("separation",12)
+		details.add_child(top)
+		var who:String=game.Guide.NAMES[int(item.person)]+"   ·   " if item.has("person") else ""
+		UI.text(top,"#%03d   "%(key+1)+who+game.title(ticket[0]),16,UI.WHITE,"bold")
+		var text:=line(top,P.t(ticket[3]),15,SOFT)
+		text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		text.clip_text=true
+		text.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		var reason:=rating_note(item,game.shift.LIMITS[int(item.priority)])
-		if not reason.is_empty():line(details,reason,14,SOFT)
-		var results:=VBoxContainer.new()
-		results.custom_minimum_size.x=204
-		row.add_child(results)
+		if not reason.is_empty():line(details,reason,15,UI.MINT if int(item.rating)>=100 else GOLD)
 		var timing:String=game.shift.timing(key) if item.duration>=0 else t("Sin registro","No record")
-		line(results,timing,16,RED if item.get("late",false) else UI.MINT)
-		var rating:="%d%%"%int(item.rating) if item.has("rating") else "—"
-		line(results,t("Satisfacción   ","Satisfaction   ")+rating,16,GOLD)
+		UI.chip(row,timing,RED if item.get("late",false) else UI.MINT,15)
+		if item.has("rating"):
+			var mark:=UI.text(row,"%d%%"%int(item.rating),22,UI.MINT if int(item.rating)>=90 else (GOLD if int(item.rating)>=60 else RED),"bold")
+			mark.custom_minimum_size.x=64
+			mark.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	var points:=score(game.mistakes)
 	var offers:=0
 	for i in game.FIRMS.size():
 		if i!=game.company and points>=game.FIRMS[i].score:offers+=1
 	if game.day==5:
 		offers=game.jobs.remaining()
-	line(list,(t("Ciclo %d   ·   %d/100 puntos   ·   Contratos vigentes en Correo  %d","Cycle %d   ·   %d/100 points   ·   Open contracts in Mail  %d") if game.day==5 else t("Ciclo %d   ·   %d/100 puntos   ·   Ofertas posibles  %d","Cycle %d   ·   %d/100 points   ·   Potential offers  %d"))%[game.cycle+1,points,offers],18,UI.MINT)
 	var raise_amount:=increase(points)
-	var caption:=t("Aumento estimado al renovar","Estimated raise on renewal")
+	var caption:=t("Aumento si renuevas hoy","Raise if you renewed today")
 	if game.day==5:
 		var active:bool=game.jobs.available(game.company)
 		raise_amount=game.jobs.terms(game,game.company)-game.salary if active else 0
 		caption=t("Aumento al renovar","Renewal raise") if active else t("Renovación rechazada","Renewal declined")
-	line(list,t("Sueldo mensual ","Monthly pay ")+money(game.salary)+" CLP   ·   "+caption+" +"+money(raise_amount)+" CLP",16,UI.WHITE)
+	var cycle_row:=band(list)
+	var tally:=VBoxContainer.new()
+	tally.custom_minimum_size.x=170
+	tally.add_theme_constant_override("separation",-4)
+	cycle_row.add_child(tally)
+	line(tally,t("Puntaje del ciclo %d","Cycle %d score")%(game.cycle+1),15,SOFT)
+	UI.text(tally,"%d/100"%points,28,UI.MINT if points>=75 else GOLD,"bold")
+	meter(cycle_row,points)
 	var mean:="%d%%"%roundi(float(total)/count) if count else "—"
-	var hint:=line(list,t("Satisfacción del ciclo  %s   ·   Renovación al día 5   ·   75 puntos  +$50.000   /   95 puntos  +$75.000","Cycle satisfaction  %s   ·   Renewal on day 5   ·   75 points  +$50,000   /   95 points  +$75,000")%mean,15,SOFT)
-	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var facts:=t("Sueldo %s CLP al mes.   %s: +%s.","Pay %s CLP per month.   %s: +%s.")%[money(game.salary),caption,money(raise_amount)]
+	facts+="   "+(t("Contratos en Correo: %d.","Contracts in Mail: %d.") if game.day==5 else t("Empresas que te contratarían: %d.","Companies that would hire you: %d."))%offers
+	line(list,facts,15,UI.WHITE).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	line(list,t("Satisfacción del ciclo %s. El contrato se renueva al terminar el día 5.","Cycle satisfaction %s. Your contract renews after day 5.")%mean,15,SOFT)
 	var next:=Button.new()
 	UI.button(next,true,UI.Glyph.NEXT)
 	next.text=t("Abrir ofertas en Correo","Open job offers in Mail") if game.day==5 else t("Comenzar el día ","Start day ")+str(game.day+1)

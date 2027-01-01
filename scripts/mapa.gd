@@ -46,7 +46,7 @@ func _block(from:Vector2,to:Vector2,color:Color) -> void:
 	draw_colored_polygon(PackedVector2Array([_at(from),_at(Vector2(to.x,from.y)),_at(to),_at(Vector2(from.x,to.y))]),color)
 
 func _text(at:Vector2,text:String,px:int,color:Color) -> void:
-	var font:=get_theme_default_font()
+	var font:=UI.font("bold") if px>=16 else get_theme_default_font()
 	var width:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
 	draw_string_outline(font,at-Vector2(width/2,0),text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,5,Color("10162a"))
 	draw_string(font,at-Vector2(width/2,0),text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)

@@ -2,10 +2,12 @@ extends Control
 
 const P=preload("res://scripts/preferencias.gd")
 const UI=preload("res://scripts/interfaz.gd")
+const Blocks=preload("res://scripts/bloques.gd")
 const Skyline=preload("res://scripts/skyline.gd")
 const ICONS=preload("res://assets/ui/apps.svg")
 const APPS=["tickets","chat","mail","logs","console","guide"]
-const START=[Vector2(156,55),Vector2(325,85),Vector2(226,115),Vector2(377,60),Vector2(272,111),Vector2(153,90)]
+const START=[Vector2(156,48),Vector2(330,60),Vector2(214,66),Vector2(388,52),Vector2(272,64),Vector2(180,58)]
+const SIZE=Vector2(850,584)
 var pc
 var windows:Dictionary={}
 var tasks:Dictionary={}
@@ -14,6 +16,8 @@ var drag:=""
 var grab:=Vector2.ZERO
 var bar:HBoxContainer
 var content:VBoxContainer
+var footer:HBoxContainer
+var options:GridContainer
 var editor:LineEdit
 var draft:=""
 var clock_label:Label
@@ -36,12 +40,7 @@ func icon(app:String) -> AtlasTexture:
  return a
 
 func label(parent:Control,s:String,px:=17,color:=UI.WHITE) -> Label:
- var l:=Label.new()
- l.text=s
- l.add_theme_font_size_override("font_size",px)
- l.add_theme_color_override("font_color",color)
- parent.add_child(l)
- return l
+ return UI.text(parent,s,px,color,"bold" if px>=18 else "")
 
 func button(parent:Control,s:String,fn:Callable) -> Button:
  var b:=Button.new()
@@ -70,12 +69,17 @@ func enter(host) -> void:
  top.add_theme_stylebox_override("panel",UI.solid(Color("0c152af0")))
  add_child(top)
  top.size=Vector2(1280,40)
- label(top,"SHIFT   /   OS",18,UI.MINT).position=Vector2(19,7)
- label(top,pc.FIRMS[pc.company].name+"    /    Alex    /    "+t("Soporte TI","IT Support")).position=Vector2(177,8)
- ticker=label(top,"",16,UI.MINT)
- ticker.position=Vector2(532,9)
- clock_label=label(top,"",16)
- clock_label.position=Vector2(953,9)
+ var line:=HBoxContainer.new()
+ line.add_theme_constant_override("separation",18)
+ top.add_child(line)
+ line.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+ line.offset_left=19
+ line.offset_right=-19
+ label(line,"SHIFT OS",18,UI.MINT)
+ label(line,pc.FIRMS[pc.company].name+"   ·   "+t("Soporte TI","IT Support"),16,UI.SOFT).size_flags_horizontal=SIZE_EXPAND_FILL
+ ticker=UI.chip(line,"",UI.MINT,15)
+ clock_label=label(line,"",16)
+ for part in line.get_children():part.size_flags_vertical=SIZE_SHRINK_CENTER
  update_clock()
  for i in APPS.size():
   var app:String=APPS[i]
@@ -106,8 +110,9 @@ func enter(host) -> void:
 
 func update_clock() -> void:
  ticker.text=pc.shift_status()
- ticker.add_theme_color_override("font_color",pc.shift.color(pc.ticket_id) if pc.ticket_id>=0 else UI.MINT)
- clock_label.text=t("Día ","Day ")+str(pc.day)+"    /    "+str(pc.closed)+" / %d "%pc.total()+t("resueltos","resolved")+"    /    "+pc.shift.stamp(floor(pc.shift.elapsed))
+ ticker.visible=ticker.text!=""
+ UI.tint(ticker,pc.shift.color(pc.ticket_id) if pc.ticket_id>=0 else UI.MINT)
+ clock_label.text=t("Día ","Day ")+str(pc.day)+"   ·   %d/%d "%[pc.closed,pc.total()]+t("resueltos","solved")+"   ·   "+pc.shift.stamp(floor(pc.shift.elapsed))
 
 func new_assignment() -> void:
  for app in ["chat","logs","console","guide"]:
@@ -119,24 +124,24 @@ func refresh_timers(arrival:bool) -> void:
  if arrival:
   # Refresh lists in place without taking focus from the console or chat.
   var previous:=content
+  var previous_footer:=footer
+  var previous_options:=options
   passive=true
   if ticket_list and windows.has("tickets"):ticket_view(-1)
   if mail_list and windows.has("mail"):mail_view(-1)
   passive=false
   content=previous
+  footer=previous_footer
+  options=previous_options
  if not windows.has("tickets"):return
  for node in windows.tickets.get_node("Box/Scroll/Body").get_children():
   if node.has_meta("request"):update_time(node,node.get_meta("request"))
 
 func update_time(node:Control,i:int) -> void:
  var key:int=pc.queue[i]
- var urgency:String=pc.shift.priority(key)+"   ·   "+pc.shift.timing(key)
- var text:String=state_name(i)+"    /    "+urgency
- if node is Label:
-  node.text=text
- else:
-  node.text=ticket_name(i)+"    /    "+text+"\n"+P.t(pc.Tickets.CASES[key][3])
- node.add_theme_color_override("font_color",pc.shift.color(key) if i>=pc.closed else Color("b6bfd5"))
+ var mark:Label=node.get_meta("clock")
+ mark.text=pc.shift.priority(key)+"  "+pc.shift.timing(key)
+ UI.tint(mark,pc.shift.color(key) if i>=pc.closed else Color("b6bfd5"))
 
 func leave() -> void:
  hide()
@@ -155,6 +160,9 @@ func focus_app(app:String) -> void:
  for key in tasks:
   tasks[key].add_theme_stylebox_override("normal",UI.box("selected" if key==app else "key",5))
   tasks[key].modulate=Color.WHITE if windows[key].visible else Color("9ea7ca")
+  # Las ventanas de atrás se apagan: se lee una a la vez.
+  windows[key].self_modulate=Color.WHITE if key==app else Color("a4adc4")
+  windows[key].get_node("Box").modulate=Color.WHITE if key==app else Color(1,1,1,0.45)
 
 func minimize_all() -> void:
  for win in windows.values():win.hide()
@@ -212,6 +220,8 @@ func _input(event:InputEvent) -> void:
   elif event.keycode==P.values["keys"][7] and pc.remote and (event.keycode==KEY_F2 or not (is_instance_valid(editor) and editor.has_focus())):
    pc.desk.notes()
    get_viewport().set_input_as_handled()
+  elif active!="" and not (is_instance_valid(editor) and editor.has_focus()) and Blocks.press(windows[active].get_node("Box/Choices"),event.keycode):
+   get_viewport().set_input_as_handled()
   elif event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN] and active!="":
    var scroll:ScrollContainer=windows[active].get_node("Box/Scroll")
    scroll.scroll_vertical+=250 if event.keycode==KEY_PAGEDOWN else -250
@@ -222,7 +232,7 @@ func make_window(app:String) -> void:
  frame.set_meta("app",app)
  frame.add_theme_stylebox_override("panel",UI.box("screen",12))
  frame.position=START[APPS.find(app)]
- frame.size=Vector2(814,528)
+ frame.size=SIZE
  add_child(frame)
  windows[app]=frame
  var column:=VBoxContainer.new()
@@ -254,6 +264,18 @@ func make_window(app:String) -> void:
  body.size_flags_horizontal=SIZE_EXPAND_FILL
  body.add_theme_constant_override("separation",8)
  scroll.add_child(body)
+ # Las opciones quedan fuera del texto que se desplaza: siempre se ven.
+ var grid:=GridContainer.new()
+ grid.name="Choices"
+ grid.add_theme_constant_override("h_separation",10)
+ grid.add_theme_constant_override("v_separation",6)
+ column.add_child(grid)
+ var foot:=HBoxContainer.new()
+ foot.name="Foot"
+ foot.alignment=BoxContainer.ALIGNMENT_END
+ foot.add_theme_constant_override("separation",10)
+ column.add_child(foot)
+ if not passive:UI.appear(frame,true)
  var task:=button(bar,title(app),task_click.bind(app))
  task.icon=icon(app)
  task.custom_minimum_size=Vector2(141,48)
@@ -266,26 +288,32 @@ func render(app:String) -> void:
  if app=="mail":mail_list=false
  if not passive:focus_app(app)
  content=windows[app].get_node("Box/Scroll/Body")
+ footer=windows[app].get_node("Box/Foot")
  clear(content)
+ options=windows[app].get_node("Box/Choices")
+ clear(footer)
+ clear(options)
  content.get_parent().scroll_vertical=0
 
 func body_text(s:String) -> void:
- var text:=RichTextLabel.new()
- text.bbcode_enabled=true
- text.fit_content=true
- text.scroll_active=false
- text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- text.add_theme_font_size_override("normal_font_size",17)
- text.add_theme_constant_override("line_spacing",4)
- text.add_theme_stylebox_override("normal",UI.solid(Color("0a1225"),14))
- text.text=pc.highlight(s)
- content.add_child(text)
+ var panel:=PanelContainer.new()
+ panel.add_theme_stylebox_override("panel",UI.card(Blocks.DARK,14,8,Color("2b3a5c")))
+ content.add_child(panel)
+ UI.prose(panel,s,17).add_theme_constant_override("line_spacing",4)
 
-func action(s:String,fn:Callable) -> void:
- var b:=button(content,s,fn)
- b.alignment=HORIZONTAL_ALIGNMENT_LEFT
- b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- b.icon=UI.glyph(UI.Glyph.NEXT)
+func show_blocks(blocks:Array) -> void:
+ Blocks.fill(content,blocks)
+
+# Resultado del caso recién cerrado, arriba de la lista.
+func announce(s:String) -> void:
+ show_blocks([["good",s]])
+ content.move_child(content.get_child(-1),0)
+
+func action(s:String,fn:Callable,look:="",tag:="") -> Button:
+ if look=="back":return Blocks.exit(footer,s,fn)
+ var b:=Blocks.choice(options,s,fn,look,tag)
+ options.columns=2 if options.get_child_count()>3 else 1
+ return b
 
 func command_input() -> void:
  editor=LineEdit.new()
@@ -294,13 +322,14 @@ func command_input() -> void:
  editor.custom_minimum_size.y=46
  editor.add_theme_stylebox_override("normal",UI.box("selected",9))
  editor.add_theme_color_override("font_color",UI.MINT)
+ editor.add_theme_font_override("font",UI.font("mono"))
  editor.add_theme_font_size_override("font_size",18)
  content.add_child(editor)
  editor.text_changed.connect(set_draft)
  editor.text_submitted.connect(run_command)
  editor.grab_focus()
  editor.caret_column=draft.length()
- action(t("Ejecutar","Run"),submit)
+ action(t("Ejecutar","Run"),submit,"test","%d s"%pc.TEST_SECONDS)
 
 func set_draft(value:String) -> void:
  draft=value
@@ -317,8 +346,25 @@ func run_command(value:String) -> void:
 
 func ticket_name(i:int) -> String:
  var key:int=pc.queue[i]
- var room:int=pc.Tickets.CASES[key][0]
- return "#%03d    %s    /    %s"%[key+1,pc.title(room),(t("Remoto","Remote") if key in pc.Guide.REMOTE else t("Presencial","On site"))+(t("    /    Reabierto","    /    Reopened") if pc.shift.record(key).get("returned",false) else "")]
+ return "#%03d   %s"%[key+1,pc.title(pc.Tickets.CASES[key][0])]
+
+# Dónde se atiende y si volvió de ayer.
+func ticket_marks(i:int) -> Array:
+ var key:int=pc.queue[i]
+ var marks:=[[t("Remoto","Remote"),UI.SKY] if key in pc.Guide.REMOTE else [t("Presencial","On site"),UI.SOFT]]
+ if pc.shift.record(key).get("returned",false):marks.append([t("Reabierto","Reopened"),UI.RED])
+ return marks
+
+# Título del ticket con sus etiquetas. La primera es el reloj y se actualiza sola.
+func ticket_head(i:int) -> void:
+ var row:=HBoxContainer.new()
+ row.add_theme_constant_override("separation",8)
+ content.add_child(row)
+ label(row,ticket_name(i),20).size_flags_horizontal=SIZE_EXPAND_FILL
+ row.set_meta("clock",UI.chip(row,"",UI.SOFT))
+ row.set_meta("request",i)
+ update_time(row,i)
+ for mark in ticket_marks(i)+[[state_name(i),UI.MINT]]:UI.chip(row,mark[0],mark[1])
 
 func state_name(i:int) -> String:
  if i<pc.closed:return t("Resuelto","Resolved")
@@ -332,40 +378,38 @@ func ticket_view(i:int) -> void:
  render("tickets")
  ticket_list=i==-1
  if i==-1:
-  label(content,t("Bandeja de soporte","Support queue")+"    /    "+str(pc.closed)+" "+t("de %d resueltos","of %d resolved")%pc.total(),19,UI.MINT)
+  label(content,t("Bandeja de soporte","Support queue"),19)
   for j in pc.queue.size():
    if not pc.shift.arrived(pc.queue[j]):continue
-   var b:=button(content,"",ticket_view.bind(j))
+   var key:int=pc.queue[j]
+   var b:=Blocks.entry(content,ticket_view.bind(j),pc.shift.color(key) if j>=pc.closed else Color("53607f"),ticket_name(j),P.t(pc.Tickets.CASES[key][3]),[["",UI.SOFT]]+ticket_marks(j)+[[state_name(j),UI.MINT if j<=pc.closed else UI.SOFT]],j==pc.closed)
    b.set_meta("request",j)
    update_time(b,j)
-   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-   b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-   b.custom_minimum_size.y=78
-   b.add_theme_stylebox_override("normal",UI.box("selected" if j==pc.closed else "key",12))
+   if j<pc.closed:b.modulate.a=0.7
   if pc.reviewing:
-   action(t("Abrir ofertas en Correo","View offers in Mail"),mail_view.bind(-1))
+   action(t("Abrir ofertas en Correo","View offers in Mail"),mail_view.bind(-1),"go")
   elif pc.waiting():
-   action(t("Adelantar hasta el próximo ticket","Skip to next ticket"),pc.wait_for_ticket)
+   show_blocks([["soft",t("No hay solicitudes pendientes por ahora.","No requests waiting right now.")]])
+   action(t("Adelantar hasta el próximo ticket","Skip to next ticket"),pc.wait_for_ticket,"go")
   elif pc.closed==pc.total():
-   action(t("Cerrar jornada","End shift"),end_shift)
+   action(t("Cerrar jornada","End shift"),end_shift,"go")
   else:
-   action(t("Continuar el ticket activo","Continue active ticket"),continue_case)
+   action(t("Continuar el ticket activo","Continue active ticket"),continue_case,"go")
   return
- label(content,ticket_name(i),18,UI.MINT)
- var line:=label(content,"")
- line.set_meta("request",i)
- update_time(line,i)
+ ticket_head(i)
  var entry:Dictionary=pc.shift.record(pc.queue[i])
  var limit:int=pc.shift.LIMITS[int(entry.priority)]
- body_text(P.t(pc.Tickets.CASES[pc.queue[i]][3])+"\n\n"+t("Llegada ","Received ")+pc.shift.stamp(entry.at)+t("    /    Límite ","    /    Due ")+pc.shift.stamp(entry.at+limit)+t("    /    Fuera de plazo −5 puntos","    /    Late −5 points"))
+ show_blocks([["text",P.t(pc.Tickets.CASES[pc.queue[i]][3])],
+  ["fact",t("Llegada","Received"),pc.shift.stamp(entry.at),UI.SKY],
+  ["fact",t("Límite","Due"),pc.shift.stamp(entry.at+limit)+t("   Fuera de plazo resta 5 puntos","   A late fix costs 5 points"),UI.GOLD]])
  if i==pc.closed:
-  body_text(pc.stage_text+"\n"+progress_text())
-  action(t("Continuar","Continue"),continue_case)
+  show_blocks([["soft",pc.stage_text+".  "+progress_text()]])
+  action(t("Continuar","Continue"),continue_case,"go")
  elif i>pc.closed:
-  body_text(t("Conservarás las pistas del caso actual. Ambos plazos seguirán corriendo.","Your current findings are saved. Both timers keep running."))
-  action(t("Atender ahora","Work on this ticket"),pc.change_ticket.bind(i))
- action(t("Ver correo","View email"),mail_view.bind(i))
- action(t("Todos los tickets","All tickets"),ticket_view.bind(-1))
+  show_blocks([["soft",t("Conservarás las pistas del caso actual. Ambos plazos seguirán corriendo.","Your current findings are saved. Both timers keep running.")]])
+  action(t("Atender ahora","Work on this ticket"),pc.change_ticket.bind(i),"go")
+ action(t("Ver correo","View email"),mail_view.bind(i),"back")
+ action(t("Todos los tickets","All tickets"),ticket_view.bind(-1),"back")
 
 func end_shift() -> void:
  if pc.closed!=pc.total():return
@@ -395,31 +439,35 @@ func mail_view(i:int) -> void:
  render("mail")
  mail_list=i==-1
  if i==-1:
-  label(content,t("Entrada","Inbox")+"    /    alex@"+str(pc.FIRMS[pc.company].name).to_lower().replace(" ","")+".local",18,UI.MINT)
+  label(content,t("Entrada","Inbox"),19)
+  UI.text(content,"alex@"+str(pc.FIRMS[pc.company].name).to_lower().replace(" ","")+".local",15,UI.SOFT)
   if pc.reviewing:pc.jobs.inbox(self)
-  action(t("Operaciones    /    Resumen del turno","Operations    /    Shift briefing"),mail_view.bind(-2))
+  Blocks.entry(content,mail_view.bind(-2),UI.SKY,t("Operaciones","Operations"),t("Plan de hoy y reglas de la jornada","Today's plan and shift rules"),[])
   for j in pc.queue.size():
    if not pc.shift.arrived(pc.queue[j]):continue
-   var status:=t("Recibido","Received")
-   if j<pc.closed:status=t("Cerrado","Closed")
-   elif pc.acknowledged & (1<<j):status=t("Respondido","Replied")
-   action(status+"     "+ticket_name(j),mail_view.bind(j))
+   var key:int=pc.queue[j]
+   var status:=[t("Sin responder","Unanswered"),UI.GOLD]
+   if j<pc.closed:status=[t("Cerrado","Closed"),UI.SOFT]
+   elif pc.acknowledged & (1<<j):status=[t("Respondido","Replied"),UI.MINT]
+   var b:=Blocks.entry(content,mail_view.bind(j),status[1],pc.Guide.NAMES[pc.requester(key)]+"   ·   "+pc.title(pc.Tickets.CASES[key][0]),P.t(pc.Tickets.CASES[key][3]),[status])
+   if j<pc.closed:b.modulate.a=0.7
   return
  if i==-2:
-  body_text(t("Operaciones    /    Plan diario\n\nAlex, hoy llegarán %d solicitudes. Elige el orden según la urgencia. Cada cierre fuera de plazo resta 5 puntos.\n\n• Cada prueba gasta %d segundos y cada hipótesis equivocada resta 5 puntos. Si las pistas son claras, puedes diagnosticar sin probar.\n• En la mochila caben %d herramientas. Cámbialas gratis en Soporte TI o pide una desde cualquier sala por %d segundos.\n• Una vez por jornada, hasta el día 4, puedes dejar un arreglo provisional. Es rápido, pero baja la satisfacción y el caso suele volver al día siguiente como urgente.\n\n","Operations    /    Daily plan\n\nAlex, %d requests will arrive today. Choose their order by urgency. Each late resolution costs 5 points.\n\n• Each test takes %d seconds and each wrong theory costs 5 points. If the clues are clear, you can diagnose without testing.\n• Your backpack holds %d tools. Swap them for free in IT Support, or have one delivered anywhere for %d seconds.\n• Once per shift, up to day 4, you can apply a temporary fix. It is quick, but it lowers satisfaction and the issue often returns the next day as urgent.\n\n")%[pc.total(),pc.TEST_SECONDS,pc.BAG,pc.FETCH_SECONDS]+P.t(pc.FIRMS[pc.company].help))
+  label(content,t("Plan de hoy","Today's plan"),19)
+  body_text(t("Alex, hoy llegarán %d solicitudes. Elige el orden según la urgencia. Cada cierre fuera de plazo resta 5 puntos.\n\n• Cada prueba gasta %d segundos y cada hipótesis equivocada resta 5 puntos. Si las pistas son claras, puedes diagnosticar sin probar.\n• En la mochila caben %d herramientas. Cámbialas gratis en Soporte TI o pide una desde cualquier sala por %d segundos.\n• Una vez por jornada, hasta el día 4, puedes dejar un arreglo provisional. Es rápido, pero baja la satisfacción y el caso suele volver al día siguiente como urgente.\n\n","Alex, %d requests will arrive today. Choose their order by urgency. Each late resolution costs 5 points.\n\n• Each test takes %d seconds and each wrong theory costs 5 points. If the clues are clear, you can diagnose without testing.\n• Your backpack holds %d tools. Swap them for free in IT Support, or have one delivered anywhere for %d seconds.\n• Once per shift, up to day 4, you can apply a temporary fix. It is quick, but it lowers satisfaction and the issue often returns the next day as urgent.\n\n")%[pc.total(),pc.TEST_SECONDS,pc.BAG,pc.FETCH_SECONDS]+P.t(pc.FIRMS[pc.company].help))
  else:
   var key:int=pc.queue[i]
   var room:int=pc.Tickets.CASES[key][0]
   var author:int=pc.requester(key)
-  label(content,ticket_name(i),18,UI.MINT)
-  body_text(pc.Guide.NAMES[author]+"    /    "+pc.title(room)+"\n\n"+P.t(pc.Guide.VOICES[author][0])+" "+P.t(pc.Tickets.CASES[key][3]))
+  ticket_head(i)
+  show_blocks([["say",pc.Guide.NAMES[author]+"   ·   "+pc.title(room),P.t(pc.Guide.VOICES[author][0])+" "+P.t(pc.Tickets.CASES[key][3]),false]])
   if pc.acknowledged & (1<<i):
-   body_text(t("Alex   Recibido. Te aviso cuando esté resuelto.","Alex   Got it. I'll let you know when it's fixed."))
+   show_blocks([["say","Alex",t("Recibido. Te aviso cuando esté resuelto.","Got it. I'll let you know when it's fixed."),true]])
   elif i>=pc.closed:
-   action(t("Responder que recibiste la solicitud","Acknowledge request"),reply.bind(i))
-  if i<pc.closed:body_text(t("Mesa de ayuda   Servicio restablecido. Ticket cerrado.","Help desk   Service restored. Ticket closed."))
+   action(t("Responder que recibiste la solicitud","Acknowledge request"),reply.bind(i),"ask")
+  if i<pc.closed:show_blocks([["good",t("Servicio restablecido. Ticket cerrado.","Service restored. Ticket closed.")]])
   action(t("Abrir ticket","Open ticket"),ticket_view.bind(i))
- action(t("Volver a entrada","Back to inbox"),mail_view.bind(-1))
+ action(t("Volver a entrada","Back to inbox"),mail_view.bind(-1),"back")
 
 func reply(i:int) -> void:
  pc.acknowledged|=1<<i
@@ -436,21 +484,21 @@ func launch(app:String) -> void:
   return
  if app=="guide" and not pc.remote:
   render(app)
-  var manual:String=P.t(pc.FIRMS[pc.company].help)
+  var pages:=[["title",t("Comandos de esta empresa","Commands used at this company")],["soft",P.t(pc.FIRMS[pc.company].help)]]
   for key in pc.FIRMS[pc.company].jobs:
    if key>=0:
     var row:=P.row(pc.COMMANDS[key])
-    manual+="\n\n"+row[0]+"    /    "+row[1]
-  body_text(manual)
+    pages.append(["cmd",row[0],row[1]])
+  show_blocks(pages)
   return
  if not pc.remote:
   render(app)
-  body_text(t("No hay una sesión remota activa.","No active remote session.")+"\n\n"+pc.stage_text)
-  action(t("Ver tickets","View tickets"),ticket_view.bind(-1))
+  show_blocks([["title",t("No hay una sesión remota activa","No active remote session")],["soft",pc.stage_text]])
+  action(t("Ver tickets","View tickets"),ticket_view.bind(-1),"go")
   return
  if app=="guide":
   pc.desk.manual()
-  action(t("Notas de Alex","Alex’s notes"),pc.desk.notes)
+  action(t("Notas de Alex","Alex’s notes"),pc.desk.notes,"back")
  elif app=="chat":
   pc.desk.chat()
  elif app=="logs" and pc.questions!=0:
@@ -461,17 +509,26 @@ func launch(app:String) -> void:
   pc.desk.console()
  else:
   render(app)
-  body_text(progress_text())
-  action(t("Continuar","Continue"),continue_case)
+  show_blocks([["title",progress_text()]])
+  action(t("Continuar","Continue"),continue_case,"go")
 
-func remote_view(app:String,text:String) -> void:
+func remote_view(app:String,blocks:Array) -> void:
  render(app)
- label(content,ticket_name(pc.closed)+"    /    "+pc.desk.person(),17,UI.MINT)
- body_text(text)
+ var row:=HBoxContainer.new()
+ row.add_theme_constant_override("separation",12)
+ content.add_child(row)
+ UI.text(row,ticket_name(pc.closed)+"   ·   "+pc.desk.person(),16,UI.SOFT).size_flags_horizontal=SIZE_EXPAND_FILL
+ Blocks.steps(row,pc.desk.stages(),pc.desk.stage())
+ show_blocks(blocks)
+ # Un chat se lee desde el último mensaje.
+ if app=="chat":
+  await get_tree().process_frame
+  await get_tree().process_frame
+  if is_instance_valid(row) and row.is_inside_tree():row.get_parent().get_parent().scroll_vertical=99999
 
-func remote_action(s:String,fn:Callable) -> void:
+func remote_action(s:String,fn:Callable,look:="",tag:="") -> void:
  if fn==pc.close_terminal:
-  action(t("Volver a tickets","Back to tickets"),ticket_view.bind(-1))
+  action(t("Volver a tickets","Back to tickets"),ticket_view.bind(-1),"back")
  elif fn==pc.desk.dashboard:
-  action(t("Ver progreso","View progress"),fn)
- else:action(s,fn)
+  action(t("Ver progreso","View progress"),fn,look)
+ else:action(s,fn,look,tag)

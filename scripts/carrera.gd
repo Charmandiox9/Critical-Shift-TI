@@ -4,6 +4,8 @@ const Plan=preload("res://scripts/plano.gd")
 const BASE="res://assets/oficina/"
 const P=preload("res://scripts/preferencias.gd")
 const UI=preload("res://scripts/interfaz.gd")
+const Blocks=preload("res://scripts/bloques.gd")
+const Portrait=preload("res://scripts/retrato.gd")
 
 const TOOLS = ["mouse","teclado","destornillador","cable","probador","usb","manual"]
 const START = [1,1,2,2,3,4,5]
@@ -68,17 +70,21 @@ const FIRMS = preload("res://assets/oficina/sedes.gd").FIRMS
 const COMMANDS = preload("res://scripts/empresas.gd").COMMANDS
 var command := -1
 var terminal:=ColorRect.new()
-var actions:=VBoxContainer.new()
+var actions:=GridContainer.new()
+var exits:=HBoxContainer.new()
 var caption:=Label.new()
-var avatar:=TextureRect.new()
+var place:=Label.new()
+var clock:=Label.new()
+var progress:=HBoxContainer.new()
+var avatar:=Portrait.new()
 var history:=ScrollContainer.new()
+var script_body:=VBoxContainer.new()
 var contract:=ColorRect.new()
 var contract_title:Label
 var status:=Label.new()
 var terminal_open := false
 var studying := false
 var prompt := LineEdit.new()
-var feedback:=RichTextLabel.new()
 const SAVE = "user://carrera_1.json"
 var day := 1
 var company := 0
@@ -96,6 +102,8 @@ var reviewing := false
 var jobs:=preload("res://scripts/ofertas.gd").new()
 var performance:=preload("res://scripts/informe.gd").new()
 var hud := Label.new()
+var symptom_label:=Label.new()
+var card:=PanelContainer.new()
 var note := Label.new()
 var choices := VBoxContainer.new()
 var kit_panel := HBoxContainer.new()
@@ -204,32 +212,24 @@ func _ready() -> void:
  music.muted=muted
  var layer := CanvasLayer.new()
  add_child(layer)
- for ui in [status,hud,note,kit_panel,mini]:layer.add_child(ui)
+ for ui in [card,note,kit_panel,mini]:layer.add_child(ui)
+ _build_card()
  UI.button(toggle,false,UI.Glyph.SOUND)
  toggle.custom_minimum_size=Vector2(36,36)
  toggle.focus_mode=Control.FOCUS_NONE
- status.position=Vector2(14,12)
- status.add_theme_stylebox_override("normal",UI.box("selected",5))
- status.add_theme_color_override("font_color",UI.MINT)
- status.add_theme_font_size_override("font_size",14)
- status.custom_minimum_size.x=380
  layer.add_child(toggle)
  toggle.position=Vector2(1016,12)
  toggle.pressed.connect(toggle_sound)
  layer.add_child(bag_label)
- bag_label.position=Vector2(14,624)
- bag_label.add_theme_font_size_override("font_size",13)
- bag_label.add_theme_color_override("font_color",UI.MINT)
- bag_label.add_theme_stylebox_override("normal",UI.solid(Color("10162ac8"),4))
- hud.custom_minimum_size.x=380
- hud.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- hud.position=Vector2(14,45)
- note.position=Vector2(14,584)
+ bag_label.position=Vector2(14,622)
+ bag_label.add_theme_font_size_override("font_size",14)
+ bag_label.add_theme_color_override("font_color",UI.WHITE)
+ bag_label.add_theme_stylebox_override("normal",UI.card(Color("10162ad8"),5,6))
+ note.position=Vector2(14,578)
  kit_panel.add_theme_constant_override("separation",4)
  kit_panel.position=Vector2(14,654)
- for label in [hud,note]:
-  label.add_theme_stylebox_override("normal",UI.box("screen",6))
-  label.add_theme_font_size_override("font_size",14)
+ note.add_theme_stylebox_override("normal",UI.card(Color("10162af0"),8,8,Color("526587")))
+ note.add_theme_font_size_override("font_size",16)
  for i in TOOLS.size():
   var b := Button.new()
   UI.button(b)
@@ -244,50 +244,26 @@ func _ready() -> void:
   b.pressed.connect(select_tool.bind(i))
   kit_panel.add_child(b)
  note.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ note.hide()
  var offers:=window_body(layer,contract)
  contract_title=UI.heading(offers,UI.Glyph.CASE,"").get_child(1)
+ choices.add_theme_constant_override("separation",8)
  offers.add_child(choices)
  contract.hide()
  choices.hide()
- var stack:=window_body(layer,terminal)
- var header:=HBoxContainer.new()
- header.add_theme_constant_override("separation",14)
- avatar.custom_minimum_size=Vector2(54,54)
- avatar.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
- avatar.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
- avatar.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
- header.add_child(avatar)
- caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- caption.add_theme_color_override("font_color",UI.MINT)
- caption.add_theme_font_size_override("font_size",19)
- header.add_child(caption)
- var exit:=Button.new()
- UI.button(exit,false,UI.Glyph.CANCEL)
- exit.text="Esc"
- exit.custom_minimum_size.x=94
- exit.pressed.connect(close_terminal)
- header.add_child(exit)
- stack.add_child(header)
- history.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
- history.custom_minimum_size.y=96
- stack.add_child(history)
- feedback.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- feedback.fit_content=true
- feedback.scroll_active=false
- feedback.bbcode_enabled=true
- feedback.mouse_filter=Control.MOUSE_FILTER_IGNORE
- feedback.add_theme_font_size_override("normal_font_size",17)
- feedback.add_theme_stylebox_override("normal",UI.solid(Color("0b1426"),14))
- feedback.add_theme_constant_override("line_spacing",4)
- feedback.resized.connect(func():history.custom_minimum_size.y=clampf(feedback.size.y,96,384))
- history.add_child(feedback)
+ var stack:=_build_dialog(layer)
  prompt.add_theme_stylebox_override("normal",UI.box("selected"))
  prompt.add_theme_color_override("font_color",UI.MINT)
  prompt.add_theme_color_override("font_placeholder_color",Color("c4ebe4"))
+ prompt.add_theme_font_override("font",UI.font("mono"))
  prompt.add_theme_font_size_override("font_size",18)
  stack.add_child(prompt)
+ actions.add_theme_constant_override("h_separation",10)
+ actions.add_theme_constant_override("v_separation",6)
  stack.add_child(actions)
+ exits.alignment=BoxContainer.ALIGNMENT_END
+ exits.add_theme_constant_override("separation",10)
+ stack.add_child(exits)
  prompt.text_submitted.connect(submit)
  layer.add_child(pc_button)
  UI.button(pc_button,false,UI.Glyph.MONITOR)
@@ -299,15 +275,10 @@ func _ready() -> void:
  layer.add_child(desktop)
  desktop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  desktop.hide()
- layer.add_child(deadline_label)
- deadline_label.position=Vector2(14,191)
- deadline_label.add_theme_stylebox_override("normal",UI.box("screen",5))
- deadline_label.add_theme_font_size_override("font_size",14)
- layer.move_child(deadline_label,0)
  layer.add_child(notice)
  notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
- notice.add_theme_stylebox_override("normal",UI.box("screen",8))
- notice.add_theme_font_size_override("font_size",14)
+ notice.add_theme_stylebox_override("normal",UI.box("screen",10))
+ notice.add_theme_font_size_override("font_size",15)
  notice.position=Vector2(956,650)
  notice.custom_minimum_size.x=310
  notice.hide()
@@ -322,6 +293,87 @@ func _ready() -> void:
  build()
  music.cue("inicio")
  if reviewing: review()
+
+# Tarjeta de arriba a la izquierda: jornada, plazo, qué hacer y qué falla.
+func _build_card() -> void:
+ card.position=Vector2(14,12)
+ card.custom_minimum_size.x=392
+ card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ card.add_theme_stylebox_override("panel",UI.box("screen",11))
+ var column:=VBoxContainer.new()
+ column.add_theme_constant_override("separation",3)
+ card.add_child(column)
+ var top:=HBoxContainer.new()
+ column.add_child(top)
+ for part in [[status,14,UI.SOFT],[hud,18,UI.WHITE],[symptom_label,15,UI.SOFT]]:
+  part[0].add_theme_font_size_override("font_size",part[1])
+  part[0].add_theme_color_override("font_color",part[2])
+ status.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ top.add_child(status)
+ top.add_child(deadline_label)
+ for label in [hud,symptom_label]:
+  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  column.add_child(label)
+ hud.add_theme_font_override("font",UI.font("bold"))
+ for label in [deadline_label,clock]:
+  label.add_theme_font_override("font",UI.font("bold"))
+  label.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+ deadline_label.add_theme_font_size_override("font_size",14)
+ clock.add_theme_font_size_override("font_size",15)
+
+# Conversación abajo, como en una aventura: deja ver a la persona y el equipo.
+func _build_dialog(layer:CanvasLayer) -> VBoxContainer:
+ layer.add_child(terminal)
+ terminal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ terminal.color=Color("050c1b80")
+ terminal.hide()
+ var edge:=MarginContainer.new()
+ terminal.add_child(edge)
+ edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ edge.add_theme_constant_override("margin_bottom",16)
+ var window:=PanelContainer.new()
+ window.custom_minimum_size.x=1080
+ window.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+ window.size_flags_vertical=Control.SIZE_SHRINK_END
+ window.add_theme_stylebox_override("panel",UI.box("screen",18))
+ edge.add_child(window)
+ var sides:=HBoxContainer.new()
+ sides.add_theme_constant_override("separation",20)
+ window.add_child(sides)
+ var who:=VBoxContainer.new()
+ who.custom_minimum_size.x=168
+ who.add_theme_constant_override("separation",2)
+ sides.add_child(who)
+ avatar.custom_minimum_size=Vector2(168,168)
+ who.add_child(avatar)
+ caption.add_theme_font_override("font",UI.font("bold"))
+ caption.add_theme_font_size_override("font_size",21)
+ caption.add_theme_color_override("font_color",UI.MINT)
+ place.add_theme_font_size_override("font_size",15)
+ place.add_theme_color_override("font_color",UI.SOFT)
+ for label in [caption,place]:
+  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  who.add_child(label)
+ var stack:=VBoxContainer.new()
+ stack.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ stack.add_theme_constant_override("separation",10)
+ sides.add_child(stack)
+ var header:=HBoxContainer.new()
+ header.add_theme_constant_override("separation",12)
+ stack.add_child(header)
+ progress.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ header.add_child(progress)
+ header.add_child(clock)
+ var exit:=Blocks.exit(header,"Esc",close_terminal)
+ exit.custom_minimum_size.x=64
+ exit.focus_mode=Control.FOCUS_NONE
+ history.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ stack.add_child(history)
+ script_body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ script_body.add_theme_constant_override("separation",8)
+ script_body.resized.connect(func():history.custom_minimum_size.y=clampf(script_body.size.y,40,270))
+ history.add_child(script_body)
+ return stack
 
 func window_body(layer:CanvasLayer,shade:ColorRect) -> VBoxContainer:
  layer.add_child(shade)
@@ -395,19 +447,22 @@ func select_tool(i:int) -> void:
   if away:advance_shift(FETCH_SECONDS)
   if bag.size()<BAG:
    bag.append(i)
-   note.text=tx("Guardaste %s en la mochila.","Packed: %s.")%P.t(TOOLS[i])
+   note.text=tx("Guardaste %s en la mochila.","Packed: %s.")%tool_name(i)
   else:
    var slot:=maxi(0,bag.find(selected))
-   note.text=tx("Dejaste %s y guardaste %s.","Left %s, packed %s.")%[P.t(TOOLS[bag[slot]]),P.t(TOOLS[i])]
+   note.text=tx("Dejaste %s y guardaste %s.","Left %s, packed %s.")%[tool_name(bag[slot]),tool_name(i)]
    bag[slot]=i
-  if away:note.text=tx("Te trajeron %s  ·  %d s","Delivered: %s  ·  %d s")%[P.t(TOOLS[i]),FETCH_SECONDS]
+  if away:note.text=tx("Te trajeron %s  ·  %d s","Delivered: %s  ·  %d s")%[tool_name(i),FETCH_SECONDS]
  selected=i
  music.cue("kit")
  update_kit()
  save()
 
+func tool_name(i:int) -> String:
+ return "USB" if TOOLS[i]=="usb" else P.t(TOOLS[i]).capitalize()
+
 func update_kit() -> void:
- bag_label.text=tx("En la mano: %s   ·   Mochila %d/%d","In hand: %s   ·   Backpack %d/%d")%[P.t(TOOLS[selected]),bag.size(),BAG]
+ bag_label.text=tx("En la mano: %s   ·   Mochila %d/%d","In hand: %s   ·   Backpack %d/%d")%[tool_name(selected),bag.size(),BAG]
  if world.room()!=0:bag_label.text+=tx("  ·  pedir %d s","  ·  fetch %d s")%FETCH_SECONDS
  for i in TOOLS.size():
   var b:Button=kit_panel.get_child(i)
@@ -417,7 +472,7 @@ func update_kit() -> void:
   b.add_theme_stylebox_override("normal",UI.box("selected" if selected==i else ("key" if i in bag else "slot"),5))
   b.add_theme_color_override("font_color",UI.MINT if selected==i else (UI.WHITE if i in bag else Color("a9b5ce")))
   b.visible=unlocked(i)
-  b.tooltip_text=P.t(TOOLS[i]).capitalize()+"  ·  "+P.key(8+i) if i in bag or not unlocked(i) else P.t(TOOLS[i]).capitalize()+tx(" · en Soporte TI o pídela por %d s"," · in IT Support, or get it delivered for %d s")%FETCH_SECONDS
+  b.tooltip_text=tool_name(i)+"  ·  "+P.key(8+i) if i in bag or not unlocked(i) else tool_name(i)+tx(" · en Soporte TI o pídela por %d s"," · in IT Support, or get it delivered for %d s")%FETCH_SECONDS
 
 func update_job() -> void:
  world.send_back()
@@ -533,7 +588,7 @@ func resume_inquiry(key:int) -> void:
 
 func notify_ticket(key:int,message:String) -> void:
  var room:int=Tickets.CASES[key][0]
- notice.text="%s   ·   #%03d   /   %s\n%s   ·   %s"%[message,key+1,title(room),shift.priority(key),shift.timing(key)]
+ notice.text="%s   ·   #%03d %s\n%s   ·   %s"%[message,key+1,title(room),shift.priority(key),shift.timing(key)]
  notice.add_theme_color_override("font_color",shift.color(key))
  notice.show()
  notice_seconds=5.0
@@ -568,7 +623,7 @@ func shift_status() -> String:
  if waiting():return ("Next ticket   " if P.values.en else "Próximo ticket   ")+shift.stamp(next_delay())
  if ticket_id<0:return ""
  var count:=pending_count()
- return "#%03d   ·   %s   %s   /   %d %s"%[ticket_id+1,shift.priority(ticket_id),shift.timing(ticket_id),count,"open" if P.values.en else "abiertos" if count>1 else "abierto"]
+ return "#%03d   ·   %s   %s   ·   %d %s"%[ticket_id+1,shift.priority(ticket_id),shift.timing(ticket_id),count,"open" if P.values.en else "abiertos" if count>1 else "abierto"]
 
 func end_shift() -> void:
  if closed!=total() or reviewing:return
@@ -728,9 +783,10 @@ func _physics_process(delta:float) -> void:
   notice_seconds-=delta
   if notice_seconds<=0:notice.hide()
  advance_shift(delta)
- if notice.visible:notice.position.y=580 if desktop.visible else 650
+ # Con un diálogo abierto el aviso sube bajo el minimapa para no tapar las respuestas.
+ if notice.visible:notice.position.y=578 if desktop.visible else (150 if terminal_open else 642)
  if terminal_open:
-  if not desktop.visible:deadline_label.text=shift_status()
+  if not desktop.visible:show_deadline(clock)
   return
  cooldown=maxf(cooldown-delta,0.0)
  if note.text!=last_note:
@@ -760,28 +816,35 @@ func _physics_process(delta:float) -> void:
  world.refresh()
  refresh_hud()
 
+# Prioridad y tiempo del caso activo, con el color de su urgencia.
+func show_deadline(label:Label) -> void:
+ label.visible=closed<total() and not reviewing and not queue.is_empty()
+ if not label.visible:return
+ if waiting():label.text=tx("Próximo ticket ","Next ticket ")+shift.stamp(next_delay())
+ elif ticket_id>=0:label.text=shift.priority(ticket_id)+"  "+shift.timing(ticket_id)
+ UI.tint(label,shift.color(ticket_id) if ticket_id>=0 else UI.MINT)
+
 func refresh_hud() -> void:
  status.text=tx("Día %d/5   ·   %d/%d resueltos","Day %d/5   ·   %d/%d solved")%[day,closed,total()]
- if closed<total():
-  hud.text="%s   ·   %d m\n%s"%[stage_text,world.meters(origin),symptom]
-  if symptom.is_empty():hud.text=stage_text
+ var open:=pending_count()
+ if open>1:status.text+=tx("   ·   %d abiertos","   ·   %d open")%open
+ symptom_label.text=symptom
+ symptom_label.visible=closed<total() and not symptom.is_empty()
+ if closed<total():hud.text=stage_text if symptom.is_empty() else "%s   ·   %d m"%[stage_text,world.meters(origin)]
  else:hud.text=P.t("Vuelve a TI y pulsa {5} para cerrar la jornada.")
- hud.reset_size()
- deadline_label.visible=closed<total() and not reviewing
- deadline_label.position.y=hud.position.y+hud.size.y+3
- deadline_label.text=shift_status()
- deadline_label.add_theme_color_override("font_color",shift.color(ticket_id) if ticket_id>=0 else UI.MINT)
+ show_deadline(deadline_label)
+ card.reset_size()
  pc_button.visible=not reviewing and near_pc()
  if pc_button.visible:
   var shortcut:=P.key(5)+"  ·  " if remote or waiting() or not world.reaches(origin) else ""
   pc_button.text=shortcut+("Alex’s PC" if P.values.en else "PC de Alex")
 
 func missing_tool() -> void:
- panel(P.t("Diagnóstico confirmado · ")+conclusion+"\n\n"+tx("Nada de lo que llevas sirve para esta reparación. Pide la herramienta correcta; reemplaza a la que tienes en la mano si la mochila está llena.","Nothing in your backpack fits this repair. Ask for the right tool; it replaces the one in your hand if the backpack is full."))
+ panel([["good",P.t("Diagnóstico confirmado · ")+conclusion],["text",tx("Nada de lo que llevas sirve para esta reparación. Pide la herramienta correcta; reemplaza a la que tienes en la mano si la mochila está llena.","Nothing in your backpack fits this repair. Ask for the right tool; it replaces the one in your hand if the backpack is full.")]])
  for i in TOOLS.size():
-  if unlocked(i) and i not in bag:terminal_button(tx("Pedir %s   ·   %d s","Ask for: %s   ·   %d s")%[P.t(TOOLS[i]),FETCH_SECONDS],fetch.bind(i))
+  if unlocked(i) and i not in bag:terminal_button(tx("Pedir %s","Ask for: %s")%tool_name(i),fetch.bind(i),"tool","%d s"%FETCH_SECONDS)
  patch_button()
- terminal_button(P.t("Volver"),close_terminal)
+ terminal_button(P.t("Volver"),close_terminal,"back")
 
 func fetch(i:int) -> void:
  close_terminal()
@@ -792,7 +855,7 @@ func can_patch() -> bool:
  return not shift.cases.values().any(func(item):return item.get("patched",false))
 
 func patch_button() -> void:
- if can_patch():terminal_button(tx("Arreglo provisional · %d s · una vez al día, puede volver mañana","Temporary fix · %d s · once a day, may return tomorrow")%PATCH_SECONDS,patch)
+ if can_patch():terminal_button(tx("Arreglo provisional","Temporary fix"),patch,"patch",tx("%d s · puede volver","%d s · may return")%PATCH_SECONDS)
 
 func patch() -> void:
  if not can_patch():return
@@ -808,7 +871,7 @@ func patch() -> void:
  finish_case(reply)
  if reopen:
   desktop.enter(self)
-  desktop.body_text(reply)
+  desktop.announce(reply)
 
 func failed_attempt() -> void:
  mistakes+=1
@@ -829,79 +892,81 @@ func finish_case(result:String) -> void:
  closed+=1
  reset_inquiry()
  update_job()
- note.text=result+" · "+stage_text
+ note.text=stage_text if result.is_empty() else result+" · "+stage_text
  save()
 
-func terminal_button(label:String, callback:Callable) -> void:
+# look: "ask", "done", "test", "pick", "go", "patch", "fix", "tool" o "back". tag dice qué cuesta.
+func terminal_button(label:String,callback:Callable,look:="",tag:="") -> void:
  if desktop.visible:
-  desktop.remote_action(label,callback)
+  desktop.remote_action(label,callback,look,tag)
   return
- var b:=Button.new()
- UI.button(b,false,UI.Glyph.NEXT)
- b.text=label
- b.alignment=HORIZONTAL_ALIGNMENT_LEFT
- b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- b.pressed.connect(callback)
- actions.add_child(b)
- if actions.get_child_count()==1 and not prompt.visible:b.grab_focus()
+ if look=="back":
+  var leave:=Blocks.exit(exits,label,callback)
+  if actions.get_child_count()==0 and not prompt.visible:leave.grab_focus()
+  return
+ Blocks.choice(actions,label,callback,look,tag)
+ # Con muchas opciones, dos columnas: caben sin tapar la escena.
+ actions.columns=2 if actions.get_child_count()>3 else 1
+ if not prompt.visible:Blocks.focus(actions)
 
-func highlight(text:String) -> String:
- var lines:=text.split("\n")
- for i in lines.size():
-  var line:=lines[i]
-  if line.begins_with("Alex   ") or line.begins_with("> "):
-   lines[i]="[color=#72f0cd]"+line+"[/color]"
-  elif line.begins_with(Guide.NAMES[reporter]+"   "):
-   lines[i]="[color=#c1d6ff]"+line+"[/color]"
-  elif line.begins_with("09:") and ("AVISO" in line or "WARN" in line):
-   lines[i]="[color=#ffcf80]"+line+"[/color]"
- return "\n".join(lines)
-
-func panel(text:String) -> void:
+func say(blocks:Array) -> void:
  history.scroll_vertical=0
- var frames:SpriteFrames=load(BASE+Plan.PEOPLE[reporter]+".tres")
- avatar.texture=frames.get_frame_texture("reposo_suroeste",0)
- var channel:=("REMOTE" if P.values.en else "REMOTO") if remote else ("ON SITE" if P.values.en else "EN TERRENO")
- caption.text=channel+"   /   "+Guide.NAMES[reporter]+"   /   "+title(mission)
+ Blocks.clear(script_body)
+ Blocks.fill(script_body,blocks)
+
+func panel(blocks:Array) -> void:
+ avatar.person(reporter)
+ caption.text=Guide.NAMES[reporter]
+ place.text=title(mission)+(tx("\nEn remoto","\nRemote") if remote else "")
+ Blocks.clear(progress)
+ if not remote:Blocks.steps(progress,[tx("Preguntar","Ask"),tx("Diagnosticar","Diagnose"),tx("Reparar","Repair")],phase)
+ show_deadline(clock)
+ var opening:=not terminal.visible
  terminal_open=true
  studying=true
  prompt.hide()
- feedback.text=highlight(text)
+ say(blocks)
  terminal.show()
- for child in actions.get_children():
-  actions.remove_child(child)
-  child.queue_free()
+ if opening:UI.appear(terminal)
+ Blocks.clear(actions)
+ Blocks.clear(exits)
+ actions.columns=1
 
 func open_terminal(study:bool) -> void:
  music.cue("abrir" if study else "terminal")
- panel("")
- avatar.texture=UI.BOOT
- caption.text=("HANDBOOK" if P.values.en else "MANUAL") if study else ("TERMINAL" if P.values.en else "CONSOLA")
+ panel([])
+ avatar.machine()
+ caption.text=tx("Manual","Handbook") if study else tx("Consola","Console")
+ place.text=FIRMS[company].name+"\n"+P.t(FIRMS[company].level)
  studying=study
  if not study:world.pose("teclear")
  prompt.visible=not study and company>=2
- feedback.text=FIRMS[company].name+"   /   "+P.t(FIRMS[company].level)+P.t("   /   Consola simulada\n")
  if study:
-  feedback.text+=P.t("Manual de Alex · Comandos de esta empresa\n")
+  Blocks.clear(progress)
+  var pages:=[["title",tx("Comandos de esta empresa","Commands used at this company")]]
   for i in COMMANDS.size():
-   if i in FIRMS[company].jobs:
-    feedback.text+="\n  "+P.row(COMMANDS[i])[0]+"    —    "+P.row(COMMANDS[i])[1]
-  terminal_button(P.t("Volver al recorrido"),close_terminal)
+   if i in FIRMS[company].jobs:pages.append(["cmd",P.row(COMMANDS[i])[0],P.row(COMMANDS[i])[1]])
+  pages.append(["soft",tx("Con la causa confirmada, usa el comando que corresponda en la consola del equipo.","Once the cause is confirmed, run the matching command at the equipment's console.")])
+  say(pages)
+  terminal_button(P.t("Volver al recorrido"),close_terminal,"back")
   return
- feedback.text+=(P.t("PC de Alex · Sesión remota · ") if remote else P.t("Consola local · "))+title(mission)+"\n"+symptom+"\n"+P.row(COMMANDS[command])[1]+"\n"+P.t(FIRMS[company].help)
+ say(console_page())
  if company<2:
   var options:Array=[command]
   for n in FIRMS[company].jobs:
    if n>=0 and not n in options and options.size()<company+2:options.append(n)
   options.shuffle()
   for n in options:
-   terminal_button(P.row(COMMANDS[n])[0]+("   ·   "+P.row(COMMANDS[n])[1] if company==0 else ""),submit.bind(P.row(COMMANDS[n])[0]))
+   terminal_button(P.row(COMMANDS[n])[0]+("   ·   "+P.row(COMMANDS[n])[1] if company==0 else ""),submit.bind(P.row(COMMANDS[n])[0]),"test")
  else:
   prompt.clear()
   prompt.placeholder_text=P.row(COMMANDS[command])[0].get_slice(" ",0)+" …" if company==2 else P.t("Escribe el comando y pulsa Enter")
   prompt.grab_focus()
-  terminal_button(P.t("Ejecutar"),submit_input)
- terminal_button(P.t("Cancelar y volver a estudiar"),close_terminal)
+  terminal_button(P.t("Ejecutar"),submit_input,"go")
+ terminal_button(P.t("Cancelar y volver a estudiar"),close_terminal,"back")
+
+func console_page() -> Array:
+ return [["title",P.row(COMMANDS[command])[1]],["text",symptom],["soft",P.t(FIRMS[company].help)]]
 
 func submit_input() -> void:
  submit(prompt.text)
@@ -916,7 +981,7 @@ func submit(value:String) -> void:
   music.cue("error")
   world.reject(fault)
   save()
-  feedback.text=P.row(COMMANDS[command])[1]+P.t("\nComando incorrecto · −5 puntos. Puedes cancelar y consultar {6}.")
+  say(console_page()+[["bad",P.t("Comando incorrecto · −5 puntos. Puedes cancelar y consultar {6}.")]])
   if prompt.visible:
    prompt.select_all()
    prompt.grab_focus()
@@ -944,6 +1009,10 @@ func _input(event:InputEvent) -> void:
   history.scroll_vertical+=220 if event.keycode==KEY_PAGEDOWN else -220
   get_viewport().set_input_as_handled()
   return
+ # Las respuestas van numeradas: 1 a 9 las elige sin ratón.
+ if terminal.visible and not prompt.has_focus() and event is InputEventKey and event.pressed and not event.echo and Blocks.press(actions,event.keycode):
+  get_viewport().set_input_as_handled()
+  return
  if terminal_open and prompt.has_focus() and event is InputEventKey and event.pressed and not event.echo:music.cue("tecla",-10)
  if terminal_open and event.is_action_pressed("ui_cancel"):
   close_terminal()
@@ -956,14 +1025,16 @@ func testimony(index:int) -> String:
 
 func contact(last:int=-1) -> void:
  music.cue("abrir")
- var body:String=voice[0]+" "+(tx("Volvió a fallar. ","It failed again. ") if shift.record(ticket_id).get("returned",false) else "")+symptom
- if last>=0:body+="\n\n«"+testimony(last)+"»"
- panel(body)
  var topics:=[P.t("¿Qué observaste al repetir el fallo?"),P.t("¿Cuándo empezó?"),P.t("¿Qué crees que lo provoca?")]
+ var words:String=voice[0]+" "+(tx("Volvió a fallar. ","It failed again. ") if shift.record(ticket_id).get("returned",false) else "")+symptom
+ var blocks:=[["speech",words]]
+ if last>=0:blocks=[["soft","— "+topics[last]],["speech",testimony(last)]]
+ if last==0:blocks.append(["good",tx("Pista fiable: lo vio con sus propios ojos.","Reliable clue: they saw it happen.")])
+ panel(blocks)
  for k in topics.size():
-  terminal_button(("✓  " if questions & (1<<k) else "")+topics[k],ask.bind(k))
- if questions!=0:terminal_button(P.t("Pasar al diagnóstico"),begin_test)
- terminal_button(P.t("Volver"),close_terminal)
+  terminal_button(topics[k],ask.bind(k),"done" if questions & (1<<k) else "ask")
+ if questions!=0:terminal_button(P.t("Pasar al diagnóstico"),begin_test,"go")
+ terminal_button(P.t("Volver"),close_terminal,"back")
 
 func ask(index:int) -> void:
  questions|=1<<index
@@ -978,40 +1049,36 @@ func begin_test() -> void:
  save()
  close_terminal()
 
-func report() -> String:
- var lines:=PackedStringArray()
+# Lo averiguado hasta ahora: lo que contó la persona y el resultado de cada prueba.
+func clues() -> Array:
+ var list:=[]
+ var names:=[tx("Observó","Saw"),tx("Contexto","Context"),tx("Sospecha","Suspects")]
+ for k in 3:
+  if questions & (1<<k):list.append(["fact",names[k],testimony(k),[UI.MINT,UI.SKY,UI.GOLD][k]])
  for key in tested:
-  var row:Array=P.row(Guide.EVIDENCE[key])
-  lines.append("• "+row[2 if key==cause else 3])
- return "\n".join(lines)
+  list.append(["fact",tx("Prueba","Test"),P.row(Guide.EVIDENCE[key])[2 if key==cause else 3],UI.WHITE])
+ return list
 
 func journal() -> void:
- var body:String=P.t("Notas de Alex · ")+Guide.NAMES[reporter]+" · "+title(mission)+"\n"+symptom
- for k in 3:
-  if questions & (1<<k):
-   body+="\n"+[P.t("Observación"),P.t("Contexto"),P.t("Sospecha")][k]+" · "+testimony(k)
- if not tested.is_empty():body+=P.t("\n\nPruebas\n")+report()
- if phase==Step.FIX:body+=P.t("\nDiagnóstico · ")+conclusion
- panel(body)
- terminal_button(P.t("Volver"),close_terminal)
+ var blocks:=[["title",tx("Notas de Alex","Alex's notes")],["text",symptom]]+clues()
+ if phase==Step.FIX:blocks.append(["good",P.t("Diagnóstico confirmado · ")+conclusion])
+ panel(blocks)
+ terminal_button(P.t("Volver"),close_terminal,"back")
 
 func inspect(message:String="") -> void:
  if phase!=Step.TEST:return
  world.pose("usar")
- var body:String=P.t("Diagnóstico · ")+title(mission)+"    /    "+symptom
- if questions & 4:body+=P.t("\nSospecha de ")+Guide.NAMES[reporter]+" · "+P.row(Guide.EVIDENCE[guess])[5]
- body+="\n"+(tx("Diagnostica con lo que te contaron o asegúrate con una prueba de %d s. Equivocarte resta 5 puntos.","Diagnose from what you heard, or make sure with a %d s test. A wrong diagnosis costs 5 points.")%TEST_SECONDS if tested.is_empty() else tx("Ya puedes diagnosticar. Equivocarte resta 5 puntos.","You can make a diagnosis now. A wrong one costs 5 points."))
- if not tested.is_empty():body+="\n"+report()
- if message!="":body+="\n"+message
- panel(body)
+ var blocks:=[["title",symptom]]+clues()
+ if message!="":blocks.append(["bad",message])
+ blocks.append(["soft",tx("Diagnostica con lo que sabes o asegúrate con una prueba. Equivocarte resta 5 puntos.","Diagnose from what you know, or make sure with a test. A wrong diagnosis costs 5 points.")])
+ panel(blocks)
  var options:Array=Guide.CAUSES[incident].duplicate()
  options.sort()
  for key in options:
-  if key not in tested:terminal_button(P.row(Guide.EVIDENCE[key])[1]+"   ·   %d s"%TEST_SECONDS,diagnose.bind(key))
- terminal_button(P.t("Elegir diagnóstico"),hypotheses)
+  if key not in tested:terminal_button(P.row(Guide.EVIDENCE[key])[1],diagnose.bind(key),"test","%d s"%TEST_SECONDS)
+ terminal_button(P.t("Elegir diagnóstico"),hypotheses,"go")
  patch_button()
- terminal_button(P.t("Consultar notas"),journal)
- terminal_button(P.t("Volver"),close_terminal)
+ terminal_button(P.t("Volver"),close_terminal,"back")
 
 func diagnose(choice:int) -> void:
  if phase!=Step.TEST or choice not in Guide.CAUSES[incident] or choice in tested:return
@@ -1023,11 +1090,13 @@ func diagnose(choice:int) -> void:
 
 func hypotheses(message:String="") -> void:
  if phase!=Step.TEST:return
- panel(P.t("¿Qué explica los resultados?\n")+(tx("Observación · ","Observation · ")+testimony(0)+"\n" if questions&1 else "")+report()+"\n"+message)
+ var blocks:=[["title",tx("¿Qué está causando la falla?","What is causing the fault?")]]+clues()
+ if message!="":blocks.append(["bad",message])
+ panel(blocks)
  var options:Array=Guide.CAUSES[incident].duplicate()
  options.sort()
- for key in options:terminal_button(P.row(Guide.EVIDENCE[key])[0],confirm_cause.bind(key))
- terminal_button(P.t("Revisar pruebas"),inspect)
+ for key in options:terminal_button(P.row(Guide.EVIDENCE[key])[0],confirm_cause.bind(key),"pick")
+ terminal_button(P.t("Revisar pruebas"),inspect,"back")
 
 func confirm_cause(choice:int) -> void:
  if phase!=Step.TEST:return
@@ -1045,9 +1114,9 @@ func confirm_cause(choice:int) -> void:
  var reply:String=P.t("Entonces sí era eso. Gracias por comprobarlo.")
  if (questions & 4)==0:reply=P.t("Ahora entiendo qué pasó.")
  elif guess!=cause:reply=P.t("Me equivoqué con mi primera impresión. Gracias por revisarlo.")
- panel(P.t("Diagnóstico confirmado · ")+conclusion+"\n\n"+Guide.NAMES[reporter]+" · «"+reply+"»\n"+note.text)
+ panel([["good",P.t("Diagnóstico confirmado · ")+conclusion],["speech",reply],["soft",note.text]])
  music.cue("acceso")
- terminal_button(P.t("Continuar"),close_terminal)
+ terminal_button(tx("Continuar","Continue"),close_terminal,"go")
 
 
 func refresh_options(relabel:=true) -> void:
