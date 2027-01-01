@@ -59,7 +59,7 @@ func clear(parent:Node) -> void:
 func enter(host) -> void:
  pc=host
  pc.terminal_open=true
- pc.anim.play("teclear_"+pc.facing)
+ pc.world.pose("teclear")
  pc.music.cue("terminal")
  draft=pc.shift.record(pc.ticket_id).draft if pc.ticket_id>=0 else ""
  ticket_list=false
@@ -406,7 +406,7 @@ func mail_view(i:int) -> void:
    action(status+"     "+ticket_name(j),mail_view.bind(j))
   return
  if i==-2:
-  body_text(t("Operaciones    /    Plan diario\n\nAlex, hoy llegarán %d solicitudes. Elige el orden según la urgencia. Cada cierre fuera de plazo resta 5 puntos.\n\n• Cada prueba gasta %d segundos y cada hipótesis equivocada resta 5 puntos. Si las pistas son claras, puedes diagnosticar sin probar.\n• En la mochila caben %d herramientas. Cámbialas en Soporte TI antes de salir.\n• Una vez por jornada, hasta el día 4, puedes dejar un arreglo provisional. Es rápido, pero baja la satisfacción y el caso suele volver al día siguiente como urgente.\n\n","Operations    /    Daily plan\n\nAlex, %d requests will arrive today. Choose their order by urgency. Each late resolution costs 5 points.\n\n• Each test takes %d seconds and each wrong theory costs 5 points. If the clues are clear, you can diagnose without testing.\n• Your backpack holds %d tools. Swap them in IT Support before you leave.\n• Once per shift, up to day 4, you can apply a temporary fix. It is quick, but it lowers satisfaction and the issue often returns the next day as urgent.\n\n")%[pc.total(),pc.TEST_SECONDS,pc.BAG]+P.t(pc.FIRMS[pc.company].help))
+  body_text(t("Operaciones    /    Plan diario\n\nAlex, hoy llegarán %d solicitudes. Elige el orden según la urgencia. Cada cierre fuera de plazo resta 5 puntos.\n\n• Cada prueba gasta %d segundos y cada hipótesis equivocada resta 5 puntos. Si las pistas son claras, puedes diagnosticar sin probar.\n• En la mochila caben %d herramientas. Cámbialas gratis en Soporte TI o pide una desde cualquier sala por %d segundos.\n• Una vez por jornada, hasta el día 4, puedes dejar un arreglo provisional. Es rápido, pero baja la satisfacción y el caso suele volver al día siguiente como urgente.\n\n","Operations    /    Daily plan\n\nAlex, %d requests will arrive today. Choose their order by urgency. Each late resolution costs 5 points.\n\n• Each test takes %d seconds and each wrong theory costs 5 points. If the clues are clear, you can diagnose without testing.\n• Your backpack holds %d tools. Swap them for free in IT Support, or have one delivered anywhere for %d seconds.\n• Once per shift, up to day 4, you can apply a temporary fix. It is quick, but it lowers satisfaction and the issue often returns the next day as urgent.\n\n")%[pc.total(),pc.TEST_SECONDS,pc.BAG,pc.FETCH_SECONDS]+P.t(pc.FIRMS[pc.company].help))
  else:
   var key:int=pc.queue[i]
   var room:int=pc.Tickets.CASES[key][0]

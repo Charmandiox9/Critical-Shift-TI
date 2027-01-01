@@ -4,7 +4,7 @@ Simulador isométrico de soporte TI para Godot 4.4.1. Alex recorre cuatro empres
 
 ## Empezar
 
-Importa `project.godot` y pulsa **F5**. Elige **Nueva partida** o **Continuar**. Si ya existe una carrera, el juego pide confirmación antes de reemplazarla. Al cargar vuelves a la oficina de TI con tu investigación en curso.
+Importa `project.godot` y pulsa **F5**. Elige **Cómo se juega** para ver una guía ilustrada, **Nueva partida** o **Continuar**. Si ya existe una carrera, el juego pide confirmación antes de reemplazarla. Al cargar vuelves a la oficina de TI con tu investigación en curso.
 
 Pulsa **Esc** para pausar, ajustar opciones o guardar y volver al menú. Si estás en la consola o en un diálogo, Esc cierra primero ese panel.
 
@@ -34,7 +34,7 @@ Los avisos aparecen al recibir el ticket, cuando quedan 30 segundos y al vencer 
 ## Decisiones
 
 - **Probar o deducir.** Cada prueba gasta 30 segundos y cada hipótesis equivocada resta 5 puntos. Puedes diagnosticar solo con lo que te contaron.
-- **Mochila.** Lleva hasta tres herramientas. Pulsa **1–7** en Soporte TI para guardarlas. Con la mochila llena, la nueva reemplaza a la que tienes en la mano.
+- **Mochila.** Lleva hasta tres herramientas. Pulsa **1–7** para cambiarlas: en Soporte TI es gratis y desde otra sala te la traen por 10 segundos del plazo. Con la mochila llena, la nueva reemplaza a la que tienes en la mano.
 - **Arreglo provisional.** Una vez por jornada, hasta el día 4, cierra un caso en 10 segundos sin diagnóstico ni herramienta. Resta 15 de satisfacción y 6 de cada 10 vuelven al día siguiente como cuarto ticket, urgente y con la misma causa.
 
 ## Cierre de jornada
@@ -50,6 +50,12 @@ Tras resolver todos los tickets, vuelve al centro de TI o usa **Cerrar jornada**
 - **Teclas** permite reasignar el movimiento, correr, interactuar, consultar el manual y las notas, y elegir las siete herramientas. Si eliges una tecla ocupada, las dos acciones intercambian sus teclas. Las flechas siguen disponibles para caminar.
 
 **Aplicar y volver** guarda las preferencias en `user://settings.cfg`. **Cancelar** descarta los cambios. La partida se guarda por separado en `user://carrera_1.json`.
+
+## Código
+
+- `scripts/carrera.gd` contiene las reglas, la interfaz y el guardado. Trabaja con salas y casillas.
+- `scripts/plano.gd` calcula la planta de cada sede a partir de `assets/oficina/sedes.gd`, sin dibujar nada.
+- `scripts/mundo_2d.gd` dibuja la sede y mueve a Alex. Para probar otro mundo, crea un nodo con las mismas funciones públicas y ponlo como `Mundo` en `scenes/carrera.tscn`.
 
 ## Pruebas
 

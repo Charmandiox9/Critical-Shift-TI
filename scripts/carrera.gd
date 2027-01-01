@@ -1,4 +1,7 @@
-extends "res://scripts/oficina_iso.gd"
+extends Node
+# Reglas, interfaz y guardado. El espacio está en plano.gd (casillas) y en el nodo Mundo (dibujo y movimiento).
+const Plan=preload("res://scripts/plano.gd")
+const BASE="res://assets/oficina/"
 const P=preload("res://scripts/preferencias.gd")
 const UI=preload("res://scripts/interfaz.gd")
 
@@ -7,6 +10,7 @@ const START = [1,1,2,2,3,4,5]
 const BAG=3
 const TEST_SECONDS=30
 const PATCH_SECONDS=10
+const FETCH_SECONDS=10
 const RETURN_CHANCE=0.6
 const PENALTY=" −5"
 const Tickets = preload("res://scripts/misiones.gd")
@@ -17,9 +21,11 @@ var shift:=preload("res://scripts/turno.gd").new()
 var notice:=Label.new()
 var notice_seconds:=0.0
 var deadline_label:=Label.new()
-var gear:Dictionary={}
-var obstructions:Array[Sprite2D]=[]
-var fault:Equipment
+const NOWHERE=Vector2i(-1,-1)
+@onready var world=$Mundo
+var plan:=Plan.new(0,1)
+var sound:=AudioStreamPlayer.new()
+var fault:=NOWHERE
 var symptom := ""
 const Guide = preload("res://scripts/diagnostico.gd")
 enum Step { CONTACT, TEST, FIX }
@@ -50,11 +56,6 @@ func reset_inquiry() -> void:
  phase=Step.CONTACT
 
 var ticket_id := -1
-var workstation := Vector2.ZERO
-var broken := Vector2.ZERO
-var people:Dictionary={}
-var guest:AnimatedSprite2D
-var previous_position:=Vector2.ZERO
 var stage_text := ""
 var foot_timer:=0.0
 var alternate:=false
@@ -99,10 +100,8 @@ var note := Label.new()
 var choices := VBoxContainer.new()
 var kit_panel := HBoxContainer.new()
 
-var world := Node2D.new()
-var marker := Label.new()
 var mini := GridContainer.new()
-var origin := Vector2.ZERO
+var origin := NOWHERE
 var mission := 0
 var tool := 0
 var cooldown := 0.0
@@ -113,39 +112,17 @@ func tx(es:String,en:String) -> String:
 func total() -> int:
  return 3 if queue.is_empty() else queue.size()
 
-func staff(room:int) -> int:
- return FIRMS[company].staff[room]
-
 # Quien trabaja en la sala. Si no hay nadie, atiende la persona de la sala 1, abierta desde el día 1.
 func requester(key:int) -> int:
  var room:int=Tickets.CASES[key][0]
- if staff(room)>0:return staff(room)
- return 1+((room+company*3+key)%8) if key in Guide.REMOTE else staff(1)
+ if plan.staff(room)>0:return plan.staff(room)
+ return 1+((room+company*3+key)%8) if key in Guide.REMOTE else plan.staff(1)
 
 func unlocked(i:int) -> bool:
  return cycle>0 or day>=START[i]
 
 func title(i:int) -> String:
  return P.t(FIRMS[company].rooms[i])
-
-func center(i:int) -> Vector2i:
- var f:Dictionary=FIRMS[company]
- var index:int=f.slots.find(i)
- var half:=int(f.size_cells/2)
- return Vector2i(index%f.width,int(index/f.width))*int(f.size_cells)+Vector2i(half,half)
-
-func zone(c:Vector2i) -> int:
- var f:Dictionary=FIRMS[company]
- if not Rect2i(0,0,f.width*f.size_cells,f.height*f.size_cells).has_point(c):return -1
- return f.slots[int(c.x/f.size_cells)+f.width*int(c.y/f.size_cells)]
-
-func corridor(c:Vector2i) -> bool:
- var side:int=FIRMS[company].size_cells
- return c.x%side in [0,side-1] or c.y%side in [0,side-1]
-
-func inside(c:Vector2i) -> bool:
- var room:=zone(c)
- return room>=0 and (corridor(c) or FIRMS[company].days[room]<=day)
 
 func load_shift() -> void:
  if FileAccess.file_exists(SAVE):
@@ -219,14 +196,6 @@ func restore_bag(stored:Variant) -> void:
 func _ready() -> void:
  if not P.fresh:load_shift()
  P.fresh=false
- $Mundo.add_child(player)
- hit(player,Vector2(12,6))
- player.add_child(anim)
- anim.position.y=-20
- anim.sprite_frames=load(BASE+"alex_ti.tres")
- var camera := Camera2D.new()
- player.add_child(camera)
- camera.zoom=Vector2.ONE*P.values.zoom
  music.ambience=sound
  add_child(music)
  muted=P.values.mute
@@ -254,11 +223,9 @@ func _ready() -> void:
  note.position=Vector2(18,543)
  kit_panel.add_theme_constant_override("separation",6)
  kit_panel.position=Vector2(18,610)
- for label in [hud,note,marker]:
+ for label in [hud,note]:
   label.add_theme_stylebox_override("normal",UI.box("screen",9))
   label.add_theme_font_size_override("font_size",17)
- marker.add_theme_color_override("font_color",UI.INK)
- marker.add_theme_stylebox_override("normal",UI.box("active",6))
  for i in TOOLS.size():
   var b := Button.new()
   UI.button(b)
@@ -271,10 +238,6 @@ func _ready() -> void:
   b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
   b.pressed.connect(select_tool.bind(i))
   kit_panel.add_child(b)
- add_child(marker)
- marker.z_index=10
- marker.text=" "+P.key(5)+" "
- marker.scale=Vector2(0.7,0.7)
  note.custom_minimum_size.x=1244
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  note.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -372,19 +335,6 @@ func save() -> void:
  var f := FileAccess.open(SAVE,FileAccess.WRITE)
  if f: f.store_string(JSON.stringify(snapshot()))
 
-func prop(i:int,c:Vector2i) -> void:
- var body := StaticBody2D.new()
- world.add_child(body)
- body.position=$Piso.map_to_local(c)
- var s := Equipment.new()
- var asset:String=OBJETOS[i] if i<OBJETOS.size() else FIRMS[company].exclusive[i-OBJETOS.size()]
- s.configure(asset)
- body.add_child(s)
- gear[c]=s
- hit(body,Vector2(34,14))
- if i in [17,18,19,20]: walls.append(s)
- else:obstructions.append(s)
-
 func toggle_sound() -> void:
  muted=not muted
  P.values.mute=muted
@@ -397,12 +347,9 @@ func toggle_sound() -> void:
 
 func build() -> void:
  toggle.text=P.t("Activar sonido") if muted else P.t("Silenciar")
- fault=null
- gear.clear()
- obstructions.clear()
- people.clear()
- guest=null
+ fault=NOWHERE
  last_area=-1
+ plan=Plan.new(company,day)
  music.atmosphere(company)
  if queue.is_empty():
   acknowledged=0
@@ -419,16 +366,7 @@ func build() -> void:
   save()
  elif queue.any(func(key):return not shift.cases.has(str(key))):
   shift.begin(queue,closed,true)
- if world.is_inside_tree():
-  $Mundo.remove_child(world)
-  world.queue_free()
-  world=Node2D.new()
- world.y_sort_enabled=true
- $Mundo.add_child(world)
- walls.clear()
- $Piso.clear()
  var f:Dictionary=FIRMS[company]
- var half:=int(f.size_cells/2)
  mini.columns=f.width
  mini.position=Vector2(1260-112*f.width,14)
  mini.add_theme_constant_override("h_separation",2)
@@ -446,53 +384,18 @@ func build() -> void:
   cell.add_theme_color_override("font_outline_color",Color("161929"))
   cell.add_theme_constant_override("outline_size",1)
   mini.add_child(cell)
- for x in f.width*f.size_cells:
-  for y in f.height*f.size_cells:
-   var pos:=Vector2i(x,y)
-   var id:=zone(pos)
-   if id<0:continue
-   var tile:int=4 if corridor(pos) else (f.floor[id] if inside(pos) else 3)
-   $Piso.set_cell(pos,0,Vector2i(tile%4,int(tile/4)))
- for i in f.rooms.size():
-  var c := center(i)
-  var sign := Label.new()
-  world.add_child(sign)
-  sign.position=$Piso.map_to_local(c)+Vector2(-62,-120)
-  sign.z_index=3
-  sign.text=title(i) if day>=FIRMS[company].days[i] else P.t("Día %d · %s")%[FIRMS[company].days[i],title(i)]
-  sign.add_theme_color_override("font_outline_color",Color("141526"))
-  sign.add_theme_constant_override("outline_size",5)
-  for k in range(1-half,half):
-   if k in [-1,0]: continue
-   prop(19 if company in [0,2] and k>0 else 17,c+Vector2i(k,1-half))
-   prop(20 if company==2 and k<0 else 18,c+Vector2i(1-half,k))
-  if day<FIRMS[company].days[i]:
-   prop(16,c)
-   continue
-  var ids:Array=FIRMS[company].items[i]
-  for j in ids.size():
-   prop(ids[j],c+Vector2i(f.offsets[j][0],f.offsets[j][1]))
-  if i==0:
-   var desk_offset:Array=f.offsets[0]
-   workstation=$Piso.map_to_local(c+Vector2i(desk_offset[0],desk_offset[1]))
-  if staff(i)>0:
-   var npc := AnimatedSprite2D.new()
-   world.add_child(npc)
-   people[staff(i)]=npc
-   npc.position=$Piso.map_to_local(c+Vector2i(1,-2))-Vector2(0,20)
-   npc.sprite_frames=load(BASE+PERSONAS[staff(i)]+".tres")
-   npc.play("reposo_suroeste")
- player.position=$Piso.map_to_local(center(0))
+ var signs:=[]
+ for i in f.rooms.size():signs.append(title(i) if plan.is_open(i) else P.t("Día %d · %s")%[f.days[i],title(i)])
+ world.build(plan,signs)
  update_job()
  if closed==0 and shift.elapsed==0 and ticket_id>=0:notify_ticket(ticket_id,tx("Volvió la falla de ayer","Yesterday's issue is back") if shift.record(ticket_id).get("returned",false) else tx("Nuevo ticket","New ticket"))
 
 func select_tool(i:int) -> void:
  if terminal_open or reviewing or not unlocked(i):return
  if i not in bag:
-  if zone($Piso.local_to_map(player.position))!=0:
-   music.cue("error",-6)
-   note.text=tx("%s está en Soporte TI. Vuelve para cambiar la mochila.","%s is in IT Support. Go back to swap your backpack.")%P.t(TOOLS[i]).capitalize()
-   return
+  # Fuera de TI un compañero la trae: cuesta plazo en lugar de una vuelta.
+  var away:bool=world.room()!=0
+  if away:advance_shift(FETCH_SECONDS)
   if bag.size()<BAG:
    bag.append(i)
    note.text=tx("Guardaste %s en la mochila.","Packed: %s.")%P.t(TOOLS[i])
@@ -500,6 +403,7 @@ func select_tool(i:int) -> void:
    var slot:=maxi(0,bag.find(selected))
    note.text=tx("Dejaste %s y guardaste %s.","Left %s, packed %s.")%[P.t(TOOLS[bag[slot]]),P.t(TOOLS[i])]
    bag[slot]=i
+  if away:note.text=tx("Te trajeron %s  ·  %d s","Delivered: %s  ·  %d s")%[P.t(TOOLS[i]),FETCH_SECONDS]
  selected=i
  music.cue("kit")
  update_kit()
@@ -507,6 +411,7 @@ func select_tool(i:int) -> void:
 
 func update_kit() -> void:
  bag_label.text=tx("Mochila  %d / %d","Backpack  %d / %d")%[bag.size(),BAG]
+ if world.room()!=0:bag_label.text+=tx("  ·  pedir %d s","  ·  fetch %d s")%FETCH_SECONDS
  for i in TOOLS.size():
   var b:Button=kit_panel.get_child(i)
   b.disabled=not unlocked(i) or reviewing
@@ -514,13 +419,11 @@ func update_kit() -> void:
   b.text=P.t("Día %d")%START[i] if not unlocked(i) else "%s %s"%[P.key(8+i),P.t(TOOLS[i])]
   b.add_theme_stylebox_override("normal",UI.box("selected" if selected==i else ("key" if i in bag else "slot"),5))
   b.add_theme_color_override("font_color",UI.MINT if selected==i else (UI.WHITE if i in bag else Color("a9b5ce")))
-  b.tooltip_text=b.text if i in bag or not unlocked(i) else b.text+tx(" · en Soporte TI"," · in IT Support")
+  b.tooltip_text=b.text if i in bag or not unlocked(i) else b.text+tx(" · en Soporte TI o pídela por %d s"," · in IT Support, or get it delivered for %d s")%FETCH_SECONDS
 
 func update_job() -> void:
- if is_instance_valid(guest):
-  guest.position=previous_position
-  guest=null
- fault=null
+ world.send_back()
+ fault=NOWHERE
  remote=false
  ticket_id=-1
  stage_text=P.t("Cerrar jornada en TI")
@@ -528,7 +431,7 @@ func update_job() -> void:
  command=-1
  tool=0
  symptom=""
- origin=$Piso.map_to_local(center(0))
+ origin=plan.center(0)
  if waiting():
   stage_text="Waiting for requests · Alex’s PC" if P.values.en else "En espera de solicitudes · PC de Alex"
  elif closed<total():
@@ -536,11 +439,8 @@ func update_job() -> void:
   resume_inquiry(ticket_id)
   var ticket:Array=Tickets.CASES[ticket_id]
   mission=ticket[0]
-  var offset:Array=FIRMS[company].offsets[ticket[1]]
-  var cell:=center(mission)+Vector2i(offset[0],offset[1])
-  fault=gear[cell]
-  fault.break_down()
-  broken=$Piso.map_to_local(cell)
+  fault=plan.item_cell(mission,ticket[1])
+  world.break_down(fault)
   symptom=P.t(ticket[3])
   command=ticket[2] if ticket[2]>=0 else -1
   tool=maxi(0,-ticket[2]-1)
@@ -562,32 +462,29 @@ func update_job() -> void:
    command=cause if cause>=0 else -1
    tool=maxi(0,-cause-1)
    if phase==Step.FIX:conclusion=P.row(Guide.EVIDENCE[cause])[0]
-   guest=people[reporter]
-   previous_position=guest.position
-   guest.position=$Piso.map_to_local(center(mission))-Vector2(0,20)
+   world.bring(reporter,plan.center(mission))
   if not notice.visible:music.cue("aviso",-9)
  point_to_step()
- note.text=P.t("{0}{2}{1}{3} · Caminar    {4} · Correr    {5} · Interactuar    {6} · Manual    Esc · Pausa")+tx("    1–7 · Mochila, en Soporte TI","    1–7 · Backpack, in IT Support")
+ note.text=P.t("{0}{2}{1}{3} · Caminar    {4} · Correr    {5} · Interactuar    {6} · Manual    Esc · Pausa")+tx("    1–7 · Herramientas","    1–7 · Tools")
  if phase==Step.FIX and not remote:note.text=conclusion+P.t(" · {5} para intervenir.")
  update_kit()
 
 func point_to_step() -> void:
  destination=0 if remote or ticket_id<0 else mission
  if closed==total():
-  origin=$Piso.map_to_local(center(0))
+  origin=plan.center(0)
  elif waiting():
-  origin=workstation
+  origin=plan.desk()
  elif remote:
-  origin=workstation
+  origin=plan.desk()
   stage_text=P.t("Remoto · PC de Alex → ")+title(mission)
  elif phase==Step.CONTACT:
-  origin=guest.position+Vector2(0,20)
+  origin=plan.center(mission)
   stage_text=P.t("Habla con ")+Guide.NAMES[reporter]+P.t(" en ")+title(mission)
  else:
-  origin=broken
+  origin=fault
   stage_text=(P.t("Diagnostica en ")+title(mission)) if phase==Step.TEST else title(mission)+" · "+conclusion
- marker.text=" "+P.key(5)+" "
- marker.position=origin-Vector2(16,88)
+ world.point_to(origin,P.key(5))
 
 func pending_count() -> int:
  var count:=0
@@ -615,7 +512,7 @@ func change_ticket(index:int) -> void:
  queue[closed]=target
  queue[index]=old
  close_terminal()
- if is_instance_valid(fault):fault.suspend_alarm()
+ if fault!=NOWHERE:world.suspend_alarm(fault)
  reset_inquiry()
  update_job()
  save()
@@ -704,14 +601,14 @@ func advance_report() -> void:
  save()
 
 func near_pc() -> bool:
- return player.position.distance_to(workstation)<=55 and zone($Piso.local_to_map(player.position))==0
+ return world.reaches(plan.desk()) and world.room()==0
 
 func use_pc() -> void:
  if not reviewing and not terminal_open and near_pc():desktop.enter(self)
 
 func interact() -> void:
  if reviewing or terminal_open or cooldown>0:return
- var at_target:=player.position.distance_to(origin)<=55 and zone($Piso.local_to_map(player.position))==destination
+ var at_target:bool=world.reaches(origin) and world.room()==destination
  if near_pc() and not at_target:
   use_pc()
   return
@@ -739,7 +636,7 @@ func interact() -> void:
  elif selected!=tool:
   failed_attempt()
   music.cue("error")
-  fault.reject()
+  world.reject(fault)
   note.text=P.t("Esa herramienta no sirve para el diagnóstico confirmado · ")+conclusion
  else:
   music.cue(["raton","tecla","ajuste","conector","medidor","usb","abrir"][tool])
@@ -817,35 +714,22 @@ func _physics_process(delta:float) -> void:
  elif note_seconds>0:
   note_seconds-=delta
   if note_seconds<=0:note.hide()
- var prev:=player.position
+ var moved:=false
  if not reviewing:
   var v:=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
   if v==Vector2.ZERO:v=Vector2(int(P.held(3))-int(P.held(2)),int(P.held(1))-int(P.held(0))).normalized()
-  if v!=Vector2.ZERO:facing=("sur" if v.x+v.y>=0 else "nor")+("este" if v.x>=v.y else "oeste")
-  anim.play(("usar" if cooldown>0 else ("caminar" if v!=Vector2.ZERO else "reposo"))+"_"+facing)
-  player.velocity=Vector2(v.x-v.y,(v.x+v.y)*0.5)*(205 if P.held(4) else 123)
-  player.move_and_slide()
-  if not inside($Piso.local_to_map(player.position)):player.position=prev
- for wall in walls:
-  var gap:=wall.global_position-player.position
-  wall.modulate.a=0.22 if abs(gap.x)<46 and gap.y>=0 and gap.y<95 else 0.82
- for object in obstructions:
-  var offset:Vector2=object.global_position-player.position
-  object.modulate.a=0.32 if absf(offset.x)<34 and offset.y>=0 and offset.y<56 else 1.0
- var here:=zone($Piso.local_to_map(player.position))
+  moved=world.walk(v,P.held(4),cooldown>0)
+ var here:int=world.room()
  if here!=last_area:
   if here==destination and last_area!=-1:music.cue("acceso")
   last_area=here
+  update_kit()
  foot_timer-=delta
- if player.position.distance_to(prev)>0.1 and foot_timer<=0:
+ if moved and foot_timer<=0:
   alternate=not alternate
   music.cue("paso" if alternate else "pisada",-7)
   foot_timer=0.21 if P.held(4) else 0.34
- var marker_y:=origin.y-88.0
- if absf(origin.x-player.position.x)<38 and absf(origin.y-player.position.y)<72:
-  marker_y=minf(marker_y,player.position.y-78.0)
- var bob:=sin(Time.get_ticks_msec()*0.005)*3.0 if P.values.motion else 0.0
- marker.position=Vector2(origin.x-marker.size.x*marker.scale.x/2.0,marker_y+bob)
+ world.refresh()
  refresh_hud(here)
 
 func refresh_hud(here:int) -> void:
@@ -856,7 +740,7 @@ func refresh_hud(here:int) -> void:
   box.text=("D%d "%FIRMS[company].days[i] if day<FIRMS[company].days[i] else ("» " if destination==i else ""))+title(i)
   box.add_theme_color_override("font_color",Color("68edc7") if here==i else (Color("ffcb68") if destination==i else (Color("8a95b0") if day<FIRMS[company].days[i] else Color.WHITE)))
  
- var details:=P.t("%s   ·   Día %d/5   ·   Ciclo %d   ·   $%d CLP/mes   ·   %d/%d\n%s   ·   %d m   ·   {4} para correr\n%s")%[FIRMS[company].name,day,cycle+1,salary,closed,total(),stage_text,int(player.position.distance_to(origin)/32),(symptom+(P.t("\n{6} · Manual de comandos") if command>=0 or remote else "")) if closed<total() else P.t("Vuelve a TI y pulsa {5} para cerrar la jornada.")]
+ var details:=P.t("%s   ·   Día %d/5   ·   Ciclo %d   ·   $%d CLP/mes   ·   %d/%d\n%s   ·   %d m   ·   {4} para correr\n%s")%[FIRMS[company].name,day,cycle+1,salary,closed,total(),stage_text,world.meters(origin),(symptom+(P.t("\n{6} · Manual de comandos") if command>=0 or remote else "")) if closed<total() else P.t("Vuelve a TI y pulsa {5} para cerrar la jornada.")]
  deadline_label.visible=closed<total() and not reviewing
  deadline_label.position.y=hud.position.y+hud.size.y+3
  deadline_label.text=shift_status()
@@ -865,13 +749,19 @@ func refresh_hud(here:int) -> void:
  hud.text=details.substr(details.find("\n")+1)
  pc_button.visible=not reviewing and near_pc()
  if pc_button.visible:
-  var shortcut:=P.key(5)+"  ·  " if remote or waiting() or player.position.distance_to(origin)>55 else ""
+  var shortcut:=P.key(5)+"  ·  " if remote or waiting() or not world.reaches(origin) else ""
   pc_button.text=shortcut+("Alex’s PC" if P.values.en else "PC de Alex")
 
 func missing_tool() -> void:
- panel(P.t("Diagnóstico confirmado · ")+conclusion+"\n\n"+tx("Nada de lo que llevas sirve para esta reparación. Busca la herramienta en Soporte TI. El plazo sigue corriendo.","Nothing in your backpack fits this repair. Get the right tool from IT Support. The timer keeps running."))
+ panel(P.t("Diagnóstico confirmado · ")+conclusion+"\n\n"+tx("Nada de lo que llevas sirve para esta reparación. Pide la herramienta correcta; reemplaza a la que tienes en la mano si la mochila está llena.","Nothing in your backpack fits this repair. Ask for the right tool; it replaces the one in your hand if the backpack is full."))
+ for i in TOOLS.size():
+  if unlocked(i) and i not in bag:terminal_button(tx("Pedir %s   ·   %d s","Ask for: %s   ·   %d s")%[P.t(TOOLS[i]),FETCH_SECONDS],fetch.bind(i))
  patch_button()
  terminal_button(P.t("Volver"),close_terminal)
+
+func fetch(i:int) -> void:
+ close_terminal()
+ select_tool(i)
 
 func can_patch() -> bool:
  if day==5 or ticket_id<0 or questions==0 or shift.record(ticket_id).get("returned",false):return false
@@ -902,7 +792,7 @@ func failed_attempt() -> void:
  item.errors=int(item.get("errors",0))+1
 
 func finish_case(result:String) -> void:
- fault.restore()
+ if fault!=NOWHERE:world.restore(fault)
  music.cue("cerrar",-3)
  if not remote and not shift.record(ticket_id).get("patched",false):result=voice[2]+" "+P.row(Guide.EVIDENCE[cause])[6]
  if shift.finish(ticket_id):
@@ -945,7 +835,7 @@ func highlight(text:String) -> String:
 
 func panel(text:String) -> void:
  history.scroll_vertical=0
- var frames:SpriteFrames=load(BASE+PERSONAS[reporter]+".tres")
+ var frames:SpriteFrames=load(BASE+Plan.PEOPLE[reporter]+".tres")
  avatar.texture=frames.get_frame_texture("reposo_suroeste",0)
  var channel:=("REMOTE" if P.values.en else "REMOTO") if remote else ("ON SITE" if P.values.en else "EN TERRENO")
  caption.text=channel+"   /   "+Guide.NAMES[reporter]+"   /   "+title(mission)
@@ -964,7 +854,7 @@ func open_terminal(study:bool) -> void:
  avatar.texture=UI.BOOT
  caption.text=("HANDBOOK" if P.values.en else "MANUAL") if study else ("TERMINAL" if P.values.en else "CONSOLA")
  studying=study
- if not study:anim.play("teclear_"+facing)
+ if not study:world.pose("teclear")
  prompt.visible=not study and company>=2
  feedback.text=FIRMS[company].name+"   /   "+P.t(FIRMS[company].level)+P.t("   /   Consola simulada\n")
  if study:
@@ -1000,7 +890,7 @@ func submit(value:String) -> void:
  if " ".join(value.strip_edges().to_lower().split(" ",false))!=P.row(COMMANDS[command])[0]:
   failed_attempt()
   music.cue("error")
-  fault.reject()
+  world.reject(fault)
   save()
   feedback.text=P.row(COMMANDS[command])[1]+P.t("\nComando incorrecto · −5 puntos. Puedes cancelar y consultar {6}.")
   if prompt.visible:
@@ -1082,7 +972,7 @@ func journal() -> void:
 
 func inspect(message:String="") -> void:
  if phase!=Step.TEST:return
- anim.play("usar_"+facing)
+ world.pose("usar")
  var body:String=P.t("Diagnóstico · ")+title(mission)+"    /    "+symptom
  if questions & 4:body+=P.t("\nSospecha de ")+Guide.NAMES[reporter]+" · "+P.row(Guide.EVIDENCE[guess])[5]
  body+="\n"+(tx("Diagnostica con lo que te contaron o asegúrate con una prueba de %d s. Equivocarte resta 5 puntos.","Diagnose from what you heard, or make sure with a %d s test. A wrong diagnosis costs 5 points.")%TEST_SECONDS if tested.is_empty() else tx("Ya puedes diagnosticar. Equivocarte resta 5 puntos.","You can make a diagnosis now. A wrong one costs 5 points."))
@@ -1136,14 +1026,13 @@ func confirm_cause(choice:int) -> void:
 
 
 func refresh_options(relabel:=true) -> void:
- var here:Vector2=player.position
+ var here=world.spot()
  muted=P.values.mute
  music.muted=muted
  toggle.text=P.t("Activar sonido") if muted else P.t("Silenciar")
- for child in player.get_children():
-  if child is Camera2D:child.zoom=Vector2.ONE*P.values.zoom
+ world.set_zoom(P.values.zoom)
  if not relabel:return
  build()
- player.position=here
- refresh_hud(zone($Piso.local_to_map(here)))
+ world.return_to(here)
+ refresh_hud(world.room())
  if reviewing:review()

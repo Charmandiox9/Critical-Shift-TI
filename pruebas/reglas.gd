@@ -4,6 +4,7 @@ extends SceneTree
 # Partes: 0 a 3 juegan los casos de cada empresa y "reglas" comprueba mochila, pruebas y provisionales.
 var g
 var failures:=0
+var finished:=false
 
 func _initialize() -> void:
 	if not OS.get_user_data_dir().contains("prueba-shift"):
@@ -54,7 +55,7 @@ func force(cause:int) -> void:
 	g.tool=maxi(0,-cause-1)
 
 func use() -> void:
-	g.player.position=g.origin
+	g.world.put_player(g.origin)
 	g.cooldown=0
 	g.interact()
 
@@ -95,6 +96,7 @@ func run() -> void:
 	await open_game()
 	if part=="reglas":await rules()
 	else:cases(int(part))
+	check(finished,"la parte se cortó antes de terminar")
 	close_game()
 	DirAccess.remove_absolute("user://carrera_1.json")
 	print("PRUEBA ",part,"  ","PASA" if failures==0 else "NO PASA (%d)"%failures)
@@ -112,8 +114,9 @@ func cases(firm:int) -> void:
 			played+=1
 			check(g.closed==1 and g.mistakes==0,"caso %d, causa %d: no se resuelve limpio"%[key+1,cause])
 			check(g.shift.record(key).get("rating",0)==100,"caso %d, causa %d: valoración %s"%[key+1,cause,g.shift.record(key).get("rating")])
-		check(key in g.Guide.REMOTE or g.people.has(g.requester(key)),"caso %d: la persona no está en la sede"%(key+1))
+		check(key in g.Guide.REMOTE or g.world.has_person(g.requester(key)),"caso %d: la persona no está en la sede"%(key+1))
 	print("Casos y causas jugados: ",played)
+	finished=true
 
 func rules() -> void:
 	# Probar gasta plazo, fallar una hipótesis resta puntos.
@@ -133,16 +136,19 @@ func rules() -> void:
 	g.confirm_cause(-1)
 	check(g.phase==g.Step.FIX,"no permite diagnosticar solo con las pistas")
 
-	# La mochila solo cambia en TI y sin la herramienta no hay intento ni castigo.
+	# Cambiar en TI es gratis, pedir desde otra sala gasta plazo y sin la herramienta no hay intento ni castigo.
 	start(0,5,[20,23,24])
 	g.bag=[0,1,2]
 	g.selected=1
-	g.player.position=g.get_node("Piso").map_to_local(g.center(1))
+	before=g.shift.elapsed
+	g.world.put_player(g.plan.center(0))
 	g.select_tool(4)
-	check(g.bag==[0,1,2],"la mochila cambió fuera de TI")
-	g.player.position=g.get_node("Piso").map_to_local(g.center(0))
-	g.select_tool(4)
-	check(g.bag==[0,4,2] and g.selected==4,"la mochila no cambió en TI")
+	check(g.bag==[0,4,2] and g.selected==4 and g.shift.elapsed==before,"la mochila no cambió gratis en TI")
+	g.world.put_player(g.plan.center(1))
+	g.select_tool(5)
+	check(g.bag==[0,5,2] and g.shift.elapsed==before+g.FETCH_SECONDS,"pedir una herramienta no funciona o no gasta plazo")
+	g.select_tool(0)
+	check(g.shift.elapsed==before+g.FETCH_SECONDS,"usar algo de la mochila gastó plazo")
 	start(0,2,[6,5,7])
 	force(-4)
 	g.bag=[0,1]
@@ -152,6 +158,8 @@ func rules() -> void:
 	g.point_to_step()
 	use()
 	check(g.terminal_open and g.mistakes==0 and g.closed==0,"falta la herramienta y no avisa")
+	g.fetch(3)
+	check(3 in g.bag and g.selected==3 and not g.terminal_open,"no trae la herramienta pedida desde el aviso")
 
 	# El arreglo provisional vuelve al día siguiente como cuarto caso, con la misma causa.
 	g.patch()
@@ -190,3 +198,4 @@ func rules() -> void:
 	var old:Array=g.snapshot().slice(0,21)
 	g.restore_state(old)
 	check(g.bag.size()==3 and g.selected in g.bag,"partida antigua: mochila %s"%[g.bag])
+	finished=true

@@ -101,7 +101,7 @@ func panel(body:String,app:="console") -> void:
  typing=false
  if pc.desktop.visible:pc.desktop.remote_view(app,header()+"\n\n"+body)
  else:pc.panel(header()+"\n\n"+body)
- pc.anim.play("teclear_"+pc.facing)
+ pc.world.pose("teclear")
 
 func open() -> void:
  pc.music.cue("terminal")

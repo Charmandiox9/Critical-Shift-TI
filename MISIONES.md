@@ -31,7 +31,7 @@ Cada uno de los 55 casos presenciales tiene dos o tres causas posibles. Hay 138 
 1. Habla con el empleado. Puedes preguntar por lo observado, el contexto y la sospecha. La observación es fiable. El contexto puede ser coincidencia. La sospecha es una opinión y puede equivocarse.
 2. Pulsa E al lado del equipo. Puedes diagnosticar con la observación o gastar 30 segundos por prueba. También puedes dejar un arreglo provisional una vez por jornada, hasta el día 4.
 3. Elige el diagnóstico. Una hipótesis errónea descuenta cinco puntos. F2 abre las notas fuera de los diálogos.
-4. Intervén con la herramienta o el comando local. Si no llevas la herramienta, búscala en Soporte TI. Las acciones incorrectas siguen costando cinco puntos.
+4. Intervén con la herramienta o el comando local. Si no llevas la herramienta, pídela por 10 segundos o cámbiala gratis en Soporte TI. Las acciones incorrectas siguen costando cinco puntos.
 
 La probabilidad de recibir una sospecha incorrecta es del 35 % en Nexo Norte, 45 % en Ruta Sur, 55 % en Prisma Digital y 60 % en Nodo Austral. Estos valores son ajustes iniciales de dificultad.
 

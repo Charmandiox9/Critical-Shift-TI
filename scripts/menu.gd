@@ -21,6 +21,8 @@ var previous:Dictionary
 var game
 var restore_focus:Control
 var home:=false
+var guide_page:=-1
+const Guide=preload("res://scripts/introduccion.gd")
 
 func _ready() -> void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
@@ -53,6 +55,7 @@ func button(parent:Node,text:String,fn:Callable,accent:=false,index:=-1) -> Butt
 
 func clear_view() -> void:
 	pending=-1
+	guide_page=-1
 	if is_instance_valid(root):
 		remove_child(root)
 		root.queue_free()
@@ -102,8 +105,8 @@ func frame(settings:=false,compact:=false) -> void:
 		label(root,tr2("ALEX   /   SOPORTE TI","ALEX   /   IT SUPPORT"),16,MINT).position=Vector2(786,659)
 	var panel:=PanelContainer.new()
 	panel.add_theme_stylebox_override("panel",UI.box("screen"))
-	panel.position=Vector2(156,40) if settings else (Vector2(50,210 if compact else 121) if home else Vector2(436,148))
-	panel.custom_minimum_size=Vector2(968,640) if settings else Vector2(420,300 if compact else (478 if home else 424))
+	panel.position=Vector2(156,40) if settings else (Vector2(50,210 if compact else 92) if home else Vector2(436,148))
+	panel.custom_minimum_size=Vector2(968,640) if settings else Vector2(420,300 if compact else (534 if home else 424))
 	root.add_child(panel)
 	var margin:=MarginContainer.new()
 	for edge in ["left","right","top","bottom"]:margin.add_theme_constant_override("margin_"+edge,20)
@@ -139,10 +142,33 @@ func show_home() -> void:
 	var next:=button(page,tr2("Continuar","Continue"),launch.bind(false),valid,UI.Glyph.PLAY)
 	next.disabled=not valid
 	var begin:=button(page,tr2("Nueva partida","New game"),confirm.bind(valid or FileAccess.file_exists(SAVE)),not valid,UI.Glyph.PLUS)
+	button(page,tr2("Cómo se juega","How to play"),guide.bind(0),false,UI.Glyph.INFO)
 	button(page,tr2("Configuración","Settings"),settings,false,UI.Glyph.SETTINGS)
 	button(page,tr2("Salir","Quit"),quit_game,false,UI.Glyph.EXIT)
 	if valid:next.grab_focus()
 	else:begin.grab_focus()
+
+# Guía ilustrada del menú principal. Las flechas o los botones cambian de página y Esc vuelve.
+func guide(index:int) -> void:
+	frame(true)
+	guide_page=index
+	var last:=index==Guide.COUNT-1
+	UI.heading(page,UI.Glyph.INFO,tr2("CÓMO SE JUEGA","HOW TO PLAY")+"    /    %d / %d"%[index+1,Guide.COUNT])
+	Guide.render(page,index)
+	var spacer:=Control.new()
+	spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	page.add_child(spacer)
+	var actions:=HBoxContainer.new()
+	actions.alignment=BoxContainer.ALIGNMENT_END
+	actions.add_theme_constant_override("separation",12)
+	page.add_child(actions)
+	button(actions,tr2("Volver al menú","Back to menu"),show_home,false,UI.Glyph.EXIT).custom_minimum_size.x=205
+	var back_one:=button(actions,tr2("Anterior","Previous"),guide.bind(index-1))
+	back_one.custom_minimum_size.x=145
+	back_one.disabled=index==0
+	var onward:=button(actions,tr2("Nueva partida","New game") if last else tr2("Siguiente","Next"),confirm.bind(FileAccess.file_exists(SAVE)) if last else guide.bind(index+1),true,UI.Glyph.PLUS if last else UI.Glyph.NEXT)
+	onward.custom_minimum_size.x=205
+	onward.grab_focus()
 
 func confirm(exists:bool) -> void:
 	if not exists:
@@ -403,6 +429,11 @@ func _input(event:InputEvent) -> void:
 			if other>=0:bindings[other]=bindings[pending]
 			bindings[pending]=code
 		options(4)
+		return
+	if guide_page>=0 and code in [KEY_LEFT,KEY_RIGHT]:
+		get_viewport().set_input_as_handled()
+		var target:=guide_page+(1 if code==KEY_RIGHT else -1)
+		if target in range(Guide.COUNT):guide(target)
 		return
 	if code!=KEY_ESCAPE:return
 	if section>=0:cancel()
