@@ -656,7 +656,6 @@ const TEXT={
  "{0}{2}{1}{3} · Caminar    {4} · Correr    {5} · Interactuar    {6} · Manual    Esc · Pausa": "{0}{2}{1}{3} · Move    {4} · Run    {5} · Interact    {6} · Handbook    Esc · Pause",
  " · {5} para intervenir.": " · Press {5} to intervene.",
  " · Acércate a la marca {5}.": " · Approach the {5} marker.",
- "%s   ·   Día %d/5   ·   Ciclo %d   ·   $%d CLP/mes   ·   %d/%d\n%s   ·   %d m   ·   {4} para correr\n%s": "%s   ·   Day %d/5   ·   Cycle %d   ·   $%d CLP/month   ·   %d/%d\n%s   ·   %d m   ·   {4} to run\n%s",
  "\n{6} · Manual de comandos": "\n{6} · Command handbook",
  "Vuelve a TI y pulsa {5} para cerrar la jornada.": "Return to IT and press {5} to end your shift.",
  "\nComando incorrecto · −5 puntos. Puedes cancelar y consultar {6}.": "\nIncorrect command · −5 points. Cancel and check {6}.",

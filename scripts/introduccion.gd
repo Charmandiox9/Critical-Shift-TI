@@ -45,7 +45,7 @@ static func content(index:int) -> Dictionary:
 				["alex_ti:caminar_sureste",move,t("Caminar. También con las flechas","Walk. Arrow keys work too")],
 				["alex_ti:caminar_suroeste",P.key(4),t("Mantén para correr","Hold to run")],
 				["nexo_mesa",P.key(5),t("Hablar, revisar o usar el PC","Talk, inspect or use the PC")]],
-			"notes":[t("Sigue la marca %s que flota sobre tu destino. En el minimapa, » señala la sala."%P.key(5),"Follow the floating %s marker to your goal. On the minimap, » shows the room."%P.key(5)),
+			"notes":[t("Sigue la marca %s que flota sobre tu destino. El minimapa muestra dónde estás y %s abre el mapa completo."%[P.key(5),P.key(15)],"Follow the floating %s marker to your goal. The minimap shows where you are, and %s opens the full map."%[P.key(5),P.key(15)]),
 				t("Los casos remotos se atienden en el PC de Alex: pregunta por chat, revisa los registros y elige la causa.","Remote cases are handled at Alex's PC: ask in chat, check the logs and pick the cause.")]}
 		2:return {
 			"title":t("Un caso en la oficina","An on-site case"),

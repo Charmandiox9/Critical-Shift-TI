@@ -5,6 +5,7 @@ extends SceneTree
 var g
 var failures:=0
 var finished:=false
+var scene:="res://scenes/carrera.tscn"
 
 func _initialize() -> void:
 	if not OS.get_user_data_dir().contains("prueba-shift"):
@@ -19,7 +20,7 @@ func check(ok:bool,what:String) -> void:
 	print("FALLA  ",what)
 
 func open_game() -> void:
-	g=load("res://scenes/carrera.tscn").instantiate()
+	g=load(scene).instantiate()
 	root.add_child(g)
 	await process_frame
 	g.set_physics_process(false)
@@ -93,13 +94,14 @@ func solve(key:int,cause:int) -> void:
 func run() -> void:
 	var args:=OS.get_cmdline_user_args()
 	var part:String="reglas" if args.is_empty() else args[0]
+	if "3d" in args:scene="res://scenes/carrera_3d.tscn"
 	await open_game()
 	if part=="reglas":await rules()
 	else:cases(int(part))
 	check(finished,"la parte se cortó antes de terminar")
 	close_game()
 	DirAccess.remove_absolute("user://carrera_1.json")
-	print("PRUEBA ",part,"  ","PASA" if failures==0 else "NO PASA (%d)"%failures)
+	print("PRUEBA ",part," ","3D" if "3d" in args else "2D","  ","PASA" if failures==0 else "NO PASA (%d)"%failures)
 	quit(0 if failures==0 else 1)
 
 func cases(firm:int) -> void:
@@ -198,4 +200,55 @@ func rules() -> void:
 	var old:Array=g.snapshot().slice(0,21)
 	g.restore_state(old)
 	check(g.bag.size()==3 and g.selected in g.bag,"partida antigua: mochila %s"%[g.bag])
+	await controls()
 	finished=true
+
+# Camina un rato en una dirección de pantalla y devuelve cuántas casillas avanzó.
+func stroll(v:Vector2,frames:=20) -> Vector2:
+	var from:Vector2=g.world.where()
+	for i in frames:
+		await physics_frame
+		g.world.walk(v,false,false)
+	return g.world.where()-from
+
+func controls() -> void:
+	# Las teclas siguen la pantalla: arriba resta columna y fila por igual; derecha suma una y resta la otra.
+	start(0,1,[0,1,2])
+	var door:Vector2i=g.plan.center(1)+Vector2i(0,1)
+	g.world.put_player(door)
+	check(g.world.where().distance_to(Vector2(door))<0.1,"el mapa no sabe dónde está Alex: %s"%g.world.where())
+	var moved:=await stroll(Vector2.RIGHT)
+	check(moved.x>0.3 and absf(moved.x+moved.y)<0.15,"derecha no va a la derecha: %s"%moved)
+	await stroll(Vector2.ZERO)
+	check((await stroll(Vector2.ZERO)).length()<0.01,"Alex no se detiene al soltar")
+	g.world.put_player(door)
+	moved=await stroll(Vector2.DOWN)
+	check(moved.y>0.2 and moved.x>0.2,"abajo no va hacia abajo: %s"%moved)
+
+	# Nunca entra a una sala cerrada, aunque empuje en todas direcciones desde el borde.
+	for room in g.plan.firm().rooms.size():
+		if g.plan.is_open(room):continue
+		for side in [Vector2i(3,0),Vector2i(-3,0),Vector2i(0,3),Vector2i(0,-3)]:
+			var at:Vector2i=g.plan.center(room)+side
+			if not g.plan.walkable(at):continue
+			for v in [Vector2(1,1),Vector2(-1,1),Vector2(1,-1),Vector2(-1,-1)]:
+				g.world.put_player(at)
+				await stroll(v.normalized(),12)
+				check(g.plan.walkable(Vector2i(g.world.where().round())),"entró a la sala cerrada %d"%room)
+
+	# M abre y cierra el mapa; con el mapa abierto no se interactúa.
+	g.close_terminal()
+	var key:=InputEventKey.new()
+	key.keycode=KEY_M
+	key.pressed=true
+	g._unhandled_key_input(key)
+	check(g.big_map.visible and g.terminal_open,"M no abre el mapa")
+	g._unhandled_key_input(key)
+	check(not g.big_map.visible and not g.terminal_open,"M no cierra el mapa")
+
+	# Las teclas guardadas antes de existir el mapa se conservan.
+	var old:Array=g.P.DEFAULT.slice(0,15)
+	old[0]=KEY_I
+	old[7]=KEY_M
+	var fixed:Array=g.P.upgrade_keys(old)
+	check(fixed.size()==16 and fixed[0]==KEY_I and fixed[7]==KEY_M and fixed[15]==KEY_N,"no conserva las teclas guardadas: %s"%[fixed])

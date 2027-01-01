@@ -100,7 +100,9 @@ var note := Label.new()
 var choices := VBoxContainer.new()
 var kit_panel := HBoxContainer.new()
 
-var mini := GridContainer.new()
+const MapView=preload("res://scripts/mapa.gd")
+var mini:=MapView.new()
+var big_map:=MapView.new()
 var origin := NOWHERE
 var mission := 0
 var tool := 0
@@ -204,42 +206,43 @@ func _ready() -> void:
  add_child(layer)
  for ui in [status,hud,note,kit_panel,mini]:layer.add_child(ui)
  UI.button(toggle,false,UI.Glyph.SOUND)
- toggle.custom_minimum_size.x=196
- status.position=Vector2(18,14)
- status.add_theme_stylebox_override("normal",UI.box("selected",9))
+ toggle.custom_minimum_size=Vector2(36,36)
+ toggle.focus_mode=Control.FOCUS_NONE
+ status.position=Vector2(14,12)
+ status.add_theme_stylebox_override("normal",UI.box("selected",5))
  status.add_theme_color_override("font_color",UI.MINT)
- status.custom_minimum_size.x=560
+ status.add_theme_font_size_override("font_size",14)
+ status.custom_minimum_size.x=380
  layer.add_child(toggle)
- toggle.position=Vector2(1066,636)
+ toggle.position=Vector2(1016,12)
  toggle.pressed.connect(toggle_sound)
  layer.add_child(bag_label)
- bag_label.position=Vector2(1066,601)
- bag_label.add_theme_font_size_override("font_size",16)
+ bag_label.position=Vector2(14,624)
+ bag_label.add_theme_font_size_override("font_size",13)
  bag_label.add_theme_color_override("font_color",UI.MINT)
- bag_label.add_theme_stylebox_override("normal",UI.solid(Color("141d34f7"),5))
- hud.custom_minimum_size.x=560
+ bag_label.add_theme_stylebox_override("normal",UI.solid(Color("10162ac8"),4))
+ hud.custom_minimum_size.x=380
  hud.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- hud.position=Vector2(18,59)
- note.position=Vector2(18,543)
- kit_panel.add_theme_constant_override("separation",6)
- kit_panel.position=Vector2(18,610)
+ hud.position=Vector2(14,45)
+ note.position=Vector2(14,584)
+ kit_panel.add_theme_constant_override("separation",4)
+ kit_panel.position=Vector2(14,654)
  for label in [hud,note]:
-  label.add_theme_stylebox_override("normal",UI.box("screen",9))
-  label.add_theme_font_size_override("font_size",17)
+  label.add_theme_stylebox_override("normal",UI.box("screen",6))
+  label.add_theme_font_size_override("font_size",14)
  for i in TOOLS.size():
   var b := Button.new()
   UI.button(b)
-  b.add_theme_font_size_override("font_size",15)
+  b.add_theme_font_size_override("font_size",12)
+  b.focus_mode=Control.FOCUS_NONE
   b.clip_text=true
   b.icon=load(BASE+"icono_"+TOOLS[i]+".png")
   b.expand_icon=true
-  b.custom_minimum_size=Vector2(142,92)
+  b.custom_minimum_size=Vector2(54,54)
   b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
   b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
   b.pressed.connect(select_tool.bind(i))
   kit_panel.add_child(b)
- note.custom_minimum_size.x=1244
- note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  note.mouse_filter=Control.MOUSE_FILTER_IGNORE
  var offers:=window_body(layer,contract)
  contract_title=UI.heading(offers,UI.Glyph.CASE,"").get_child(1)
@@ -288,25 +291,34 @@ func _ready() -> void:
  prompt.text_submitted.connect(submit)
  layer.add_child(pc_button)
  UI.button(pc_button,false,UI.Glyph.MONITOR)
- pc_button.position=Vector2(580,478)
- pc_button.custom_minimum_size.x=180
+ pc_button.position=Vector2(566,590)
+ pc_button.add_theme_font_size_override("font_size",15)
+ pc_button.custom_minimum_size=Vector2(148,38)
  pc_button.pressed.connect(use_pc)
  pc_button.hide()
  layer.add_child(desktop)
  desktop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  desktop.hide()
  layer.add_child(deadline_label)
- deadline_label.position=Vector2(18,191)
- deadline_label.add_theme_stylebox_override("normal",UI.box("screen",9))
- deadline_label.add_theme_font_size_override("font_size",15)
+ deadline_label.position=Vector2(14,191)
+ deadline_label.add_theme_stylebox_override("normal",UI.box("screen",5))
+ deadline_label.add_theme_font_size_override("font_size",14)
  layer.move_child(deadline_label,0)
  layer.add_child(notice)
  notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
- notice.add_theme_stylebox_override("normal",UI.box("screen",14))
- notice.add_theme_font_size_override("font_size",17)
- notice.position=Vector2(862,445)
- notice.custom_minimum_size.x=397
+ notice.add_theme_stylebox_override("normal",UI.box("screen",8))
+ notice.add_theme_font_size_override("font_size",14)
+ notice.position=Vector2(956,650)
+ notice.custom_minimum_size.x=310
  notice.hide()
+ mini.setup(self,false)
+ mini.position=Vector2(1060,12)
+ mini.size=Vector2(206,128)
+ layer.add_child(big_map)
+ big_map.setup(self,true)
+ big_map.position=Vector2(110,60)
+ big_map.size=Vector2(1060,600)
+ big_map.hide()
  build()
  music.cue("inicio")
  if reviewing: review()
@@ -335,18 +347,22 @@ func save() -> void:
  var f := FileAccess.open(SAVE,FileAccess.WRITE)
  if f: f.store_string(JSON.stringify(snapshot()))
 
+func show_mute() -> void:
+ toggle.tooltip_text=P.t("Activar sonido") if muted else P.t("Silenciar")
+ toggle.modulate=Color(1,1,1,0.4) if muted else Color.WHITE
+
 func toggle_sound() -> void:
  muted=not muted
  P.values.mute=muted
  P.audio()
  P.persist()
  music.muted=muted
- toggle.text=P.t("Activar sonido") if muted else P.t("Silenciar")
+ show_mute()
  music.cue("abrir")
  save()
 
 func build() -> void:
- toggle.text=P.t("Activar sonido") if muted else P.t("Silenciar")
+ show_mute()
  fault=NOWHERE
  last_area=-1
  plan=Plan.new(company,day)
@@ -367,26 +383,7 @@ func build() -> void:
  elif queue.any(func(key):return not shift.cases.has(str(key))):
   shift.begin(queue,closed,true)
  var f:Dictionary=FIRMS[company]
- mini.columns=f.width
- mini.position=Vector2(1260-112*f.width,14)
- mini.add_theme_constant_override("h_separation",2)
- mini.add_theme_constant_override("v_separation",2)
- for old in mini.get_children():
-  mini.remove_child(old)
-  old.queue_free()
- for id in f.slots:
-  var cell:=Label.new()
-  cell.custom_minimum_size=Vector2(110,31)
-  if id>=0:cell.add_theme_stylebox_override("normal",UI.solid(Color("141d34f7"),2))
-  cell.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  cell.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-  cell.add_theme_font_size_override("font_size",13)
-  cell.add_theme_color_override("font_outline_color",Color("161929"))
-  cell.add_theme_constant_override("outline_size",1)
-  mini.add_child(cell)
- var signs:=[]
- for i in f.rooms.size():signs.append(title(i) if plan.is_open(i) else P.t("Día %d · %s")%[f.days[i],title(i)])
- world.build(plan,signs)
+ world.build(plan)
  update_job()
  if closed==0 and shift.elapsed==0 and ticket_id>=0:notify_ticket(ticket_id,tx("Volvió la falla de ayer","Yesterday's issue is back") if shift.record(ticket_id).get("returned",false) else tx("Nuevo ticket","New ticket"))
 
@@ -410,16 +407,17 @@ func select_tool(i:int) -> void:
  save()
 
 func update_kit() -> void:
- bag_label.text=tx("Mochila  %d / %d","Backpack  %d / %d")%[bag.size(),BAG]
+ bag_label.text=tx("En la mano: %s   ·   Mochila %d/%d","In hand: %s   ·   Backpack %d/%d")%[P.t(TOOLS[selected]),bag.size(),BAG]
  if world.room()!=0:bag_label.text+=tx("  ·  pedir %d s","  ·  fetch %d s")%FETCH_SECONDS
  for i in TOOLS.size():
   var b:Button=kit_panel.get_child(i)
   b.disabled=not unlocked(i) or reviewing
   b.add_theme_color_override("icon_normal_color",Color.WHITE if i in bag else Color(1,1,1,0.4))
-  b.text=P.t("Día %d")%START[i] if not unlocked(i) else "%s %s"%[P.key(8+i),P.t(TOOLS[i])]
+  b.text=P.key(8+i)
   b.add_theme_stylebox_override("normal",UI.box("selected" if selected==i else ("key" if i in bag else "slot"),5))
   b.add_theme_color_override("font_color",UI.MINT if selected==i else (UI.WHITE if i in bag else Color("a9b5ce")))
-  b.tooltip_text=b.text if i in bag or not unlocked(i) else b.text+tx(" · en Soporte TI o pídela por %d s"," · in IT Support, or get it delivered for %d s")%FETCH_SECONDS
+  b.visible=unlocked(i)
+  b.tooltip_text=P.t(TOOLS[i]).capitalize()+"  ·  "+P.key(8+i) if i in bag or not unlocked(i) else P.t(TOOLS[i]).capitalize()+tx(" · en Soporte TI o pídela por %d s"," · in IT Support, or get it delivered for %d s")%FETCH_SECONDS
 
 func update_job() -> void:
  world.send_back()
@@ -465,7 +463,9 @@ func update_job() -> void:
    world.bring(reporter,plan.center(mission))
   if not notice.visible:music.cue("aviso",-9)
  point_to_step()
- note.text=P.t("{0}{2}{1}{3} · Caminar    {4} · Correr    {5} · Interactuar    {6} · Manual    Esc · Pausa")+tx("    1–7 · Herramientas","    1–7 · Tools")
+ # Los controles solo se recuerdan al empezar la carrera; después están en la guía y en Teclas.
+ note.text=""
+ if cycle==0 and day==1 and closed==0:note.text=P.t("{0}{2}{1}{3} · Caminar    {4} · Correr    {5} · Interactuar    {6} · Manual    Esc · Pausa")+tx("    %s · Mapa","    %s · Map")%P.key(15)
  if phase==Step.FIX and not remote:note.text=conclusion+P.t(" · {5} para intervenir.")
  update_kit()
 
@@ -683,8 +683,31 @@ func accept(i:int) -> void:
  build()
  save()
 
+func open_map() -> void:
+ if terminal_open or reviewing or desktop.visible:return
+ terminal_open=true
+ world.pose("reposo")
+ big_map.show()
+ music.cue("abrir",-6)
+
+# La rueda recorre los mismos niveles de zoom que Configuraciones.
+func _unhandled_input(event:InputEvent) -> void:
+ if terminal_open or reviewing or not event is InputEventMouseButton or not event.pressed:return
+ if event.button_index not in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:return
+ var levels:=P.ZOOMS
+ var at:=clampi(levels.find(P.values.zoom)+(1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1),0,levels.size()-1)
+ if levels[at]==P.values.zoom:return
+ var from:float=P.values.zoom
+ P.values.zoom=levels[at]
+ P.persist()
+ create_tween().tween_method(world.set_zoom,from,levels[at],0.15)
+
 func _unhandled_key_input(event:InputEvent) -> void:
  if not event is InputEventKey or not event.pressed or event.echo:return
+ if event.keycode==P.values["keys"][15]:
+  if big_map.visible:close_terminal()
+  else:open_map()
+  return
  if terminal_open:return
  if event.keycode==P.values["keys"][6] and not reviewing:
   if remote:desk.manual()
@@ -694,15 +717,14 @@ func _unhandled_key_input(event:InputEvent) -> void:
   else:journal()
  if event.keycode==P.values["keys"][5]: interact()
  var slot:=int(P.values["keys"].find(event.keycode))-8
- if slot>=0:select_tool(slot)
+ if slot in range(TOOLS.size()):select_tool(slot)
 
 func _physics_process(delta:float) -> void:
  if notice.visible:
   notice_seconds-=delta
   if notice_seconds<=0:notice.hide()
  advance_shift(delta)
- # Con un diálogo abierto el aviso baja sobre la mochila para no tapar las respuestas.
- if notice.visible:notice.position.y=559 if desktop.visible else (632 if terminal_open else 445)
+ if notice.visible:notice.position.y=580 if desktop.visible else 650
  if terminal_open:
   if not desktop.visible:deadline_label.text=shift_status()
   return
@@ -710,7 +732,9 @@ func _physics_process(delta:float) -> void:
  if note.text!=last_note:
   last_note=note.text
   note_seconds=8.0
-  note.show()
+  note.visible=not note.text.is_empty()
+  # Una etiqueta no se encoge sola al cambiar a un texto más corto.
+  note.reset_size()
  elif note_seconds>0:
   note_seconds-=delta
   if note_seconds<=0:note.hide()
@@ -730,23 +754,19 @@ func _physics_process(delta:float) -> void:
   music.cue("paso" if alternate else "pisada",-7)
   foot_timer=0.21 if P.held(4) else 0.34
  world.refresh()
- refresh_hud(here)
+ refresh_hud()
 
-func refresh_hud(here:int) -> void:
- for slot in FIRMS[company].slots.size():
-  var i:int=FIRMS[company].slots[slot]
-  if i<0:continue
-  var box:Label=mini.get_child(slot)
-  box.text=("D%d "%FIRMS[company].days[i] if day<FIRMS[company].days[i] else ("» " if destination==i else ""))+title(i)
-  box.add_theme_color_override("font_color",Color("68edc7") if here==i else (Color("ffcb68") if destination==i else (Color("8a95b0") if day<FIRMS[company].days[i] else Color.WHITE)))
- 
- var details:=P.t("%s   ·   Día %d/5   ·   Ciclo %d   ·   $%d CLP/mes   ·   %d/%d\n%s   ·   %d m   ·   {4} para correr\n%s")%[FIRMS[company].name,day,cycle+1,salary,closed,total(),stage_text,world.meters(origin),(symptom+(P.t("\n{6} · Manual de comandos") if command>=0 or remote else "")) if closed<total() else P.t("Vuelve a TI y pulsa {5} para cerrar la jornada.")]
+func refresh_hud() -> void:
+ status.text=tx("Día %d/5   ·   %d/%d resueltos","Day %d/5   ·   %d/%d solved")%[day,closed,total()]
+ if closed<total():
+  hud.text="%s   ·   %d m\n%s"%[stage_text,world.meters(origin),symptom]
+  if symptom.is_empty():hud.text=stage_text
+ else:hud.text=P.t("Vuelve a TI y pulsa {5} para cerrar la jornada.")
+ hud.reset_size()
  deadline_label.visible=closed<total() and not reviewing
  deadline_label.position.y=hud.position.y+hud.size.y+3
  deadline_label.text=shift_status()
  deadline_label.add_theme_color_override("font_color",shift.color(ticket_id) if ticket_id>=0 else UI.MINT)
- status.text=details.get_slice("\n",0)
- hud.text=details.substr(details.find("\n")+1)
  pc_button.visible=not reviewing and near_pc()
  if pc_button.visible:
   var shortcut:=P.key(5)+"  ·  " if remote or waiting() or not world.reaches(origin) else ""
@@ -906,6 +926,7 @@ func close_terminal() -> void:
  if desktop.visible:desktop.leave()
  desk.typing=false
  terminal.hide()
+ big_map.hide()
  terminal_open=false
  cooldown=0.25
  if leaving_mail:
@@ -1029,10 +1050,10 @@ func refresh_options(relabel:=true) -> void:
  var here=world.spot()
  muted=P.values.mute
  music.muted=muted
- toggle.text=P.t("Activar sonido") if muted else P.t("Silenciar")
+ show_mute()
  world.set_zoom(P.values.zoom)
  if not relabel:return
  build()
  world.return_to(here)
- refresh_hud(world.room())
+ refresh_hud()
  if reviewing:review()

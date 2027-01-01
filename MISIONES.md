@@ -4,7 +4,7 @@ Cada ciclo dura cinco días. El turno sortea tres casos de cinco, en salas difer
 
 ## Cómo jugar
 
-Abre scenes/carrera.tscn con F6. Cada turno nuevo combina al menos un encargo remoto y uno presencial. La flecha del minimapa indica adónde ir y la alerta roja señala el equipo afectado.
+Abre scenes/carrera.tscn con F6. Cada turno nuevo combina al menos un encargo remoto y uno presencial. El anillo dorado del minimapa indica adónde ir y la alerta roja señala el equipo afectado.
 
 - **Remoto**. Ve a la estación principal de Soporte TI y pulsa E. Habla por chat, revisa los registros y, si dudas, ejecuta comandos antes de elegir una causa y una reparación. F1 abre el manual antes de intervenir.
 - **Presencial**. Sigue la E hasta el compañero, pregunta qué observó y ve al equipo. Pulsa E para probar o diagnosticar. Tras identificar la causa, selecciona una herramienta con 1–7 o utiliza la consola local pulsando E. Escape cierra un diálogo.

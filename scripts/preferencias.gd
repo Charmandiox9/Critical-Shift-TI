@@ -1,11 +1,18 @@
 extends RefCounted
 static var path:="user://settings.cfg"
 const EN=preload("res://scripts/english.gd")
-const DEFAULT=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SHIFT,KEY_E,KEY_F1,KEY_F2,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]
+const DEFAULT=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SHIFT,KEY_E,KEY_F1,KEY_F2,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_M]
+const ZOOMS=[1.3,1.7,2.0,2.5]
 const SIZES=[Vector2i(960,540),Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080)]
-static var values={"en":false,"master":85,"fx":80,"ambient":65,"mute":false,"full":false,"size":1,"sync":true,"fps":60,"zoom":1.7,"motion":true,"keys":DEFAULT.duplicate()}
+static var values={"en":false,"master":85,"fx":80,"ambient":65,"mute":false,"full":false,"size":1,"sync":true,"fps":60,"zoom":1.7,"motion":true,"view3d":true,"keys":DEFAULT.duplicate()}
 static var fresh:=false
 static var has_mute:=false
+
+static func upgrade_keys(saved:Array) -> Array:
+ if saved.size()!=DEFAULT.size()-1:return saved
+ for code in [KEY_M,KEY_N,KEY_B,KEY_V]:
+  if code not in saved:return saved+[code]
+ return saved
 
 static func init_settings() -> void:
  var cfg:=ConfigFile.new()
@@ -13,6 +20,8 @@ static func init_settings() -> void:
   has_mute=cfg.has_section_key("game","mute")
   for k in values:
    values[k]=cfg.get_value("game",k,values[k])
+ # Las partidas anteriores no tenían tecla de mapa: se agrega sin perder las demás.
+ if values["keys"] is Array:values["keys"]=upgrade_keys(values["keys"])
  if not values["keys"] is Array or values["keys"].size()!=DEFAULT.size():values["keys"]=DEFAULT.duplicate()
  values["size"]=clampi(int(values["size"]),0,SIZES.size()-1)
  for bus in ["Effects","Office"]:
@@ -65,7 +74,7 @@ static func held(i:int) -> bool:
 static func t(s:String) -> String:
  var text:String=EN.TEXT.get(s,s) if values.en else s
  if "{" in text:
-  for i in DEFAULT.size():text=text.replace("{"+str(i)+"}",key(i))
+  for i in values["keys"].size():text=text.replace("{"+str(i)+"}",key(i))
  return text
 
 static func row(data:Array) -> Array:

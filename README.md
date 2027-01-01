@@ -10,7 +10,7 @@ Pulsa **Esc** para pausar, ajustar opciones o guardar y volver al menú. Si est�
 
 ## Escritorio de Alex
 
-Acércate al PC de TI y pulsa **E** o usa el botón **PC de Alex**. Si el equipo que debes reparar está en el mismo lugar, **E** da prioridad al encargo marcado. El botón sigue abriendo el escritorio.
+Acércate al PC de TI y pulsa **E** o usa el botón **PC de Alex**. Pulsa **M** para ver el mapa con los nombres de las salas. Si el equipo que debes reparar está en el mismo lugar, **E** da prioridad al encargo marcado. El botón sigue abriendo el escritorio.
 
 - **Tickets** muestra los encargos recibidos. Abre uno en cola o en pausa y pulsa **Atender ahora** para cambiar el objetivo. Conservas las preguntas, el diagnóstico, las pruebas y el borrador de consola de cada caso.
 - **Correo** contiene el resumen de operaciones y las solicitudes de los usuarios. Puedes confirmar la recepción y abrir el ticket asociado. Las respuestas se guardan con la partida.

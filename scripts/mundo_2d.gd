@@ -8,8 +8,10 @@ const Equipment=preload("res://scripts/equipo.gd")
 const BASE="res://assets/oficina/"
 const PERSONAS=preload("res://scripts/plano.gd").PEOPLE
 const REACH=55.0
-const WALK=123.0
-const RUN=205.0
+const WALK=134.0
+const RUN=224.0
+const PUSH=1216.0
+const BRAKE=1536.0
 var plan
 var _props:Node2D
 var _player:=CharacterBody2D.new()
@@ -17,6 +19,7 @@ var _anim:=AnimatedSprite2D.new()
 var _camera:=Camera2D.new()
 var _marker:=Label.new()
 var _facing:="sureste"
+var _speed:=Vector2.ZERO
 var _target:=Vector2i.ZERO
 var _gear:Dictionary={}
 var _people:Dictionary={}
@@ -32,6 +35,8 @@ func _ready() -> void:
  _anim.position.y=-20
  _anim.sprite_frames=load(BASE+PERSONAS[0]+".tres")
  _player.add_child(_camera)
+ _camera.position_smoothing_enabled=true
+ _camera.position_smoothing_speed=9.0
  set_zoom(P.values.zoom)
  add_child(_marker)
  _marker.add_theme_font_size_override("font_size",17)
@@ -42,7 +47,7 @@ func _ready() -> void:
 
 # --- Sede ---
 
-func build(new_plan,signs:Array) -> void:
+func build(new_plan) -> void:
  plan=new_plan
  _gear.clear()
  _people.clear()
@@ -64,14 +69,7 @@ func build(new_plan,signs:Array) -> void:
    var tile:int=plan.floor_kind(c)
    $Piso.set_cell(c,0,Vector2i(tile%4,int(tile/4)))
  for piece in plan.pieces():_add_piece(piece[0],piece[1],piece[2])
- for room in signs.size():
-  var sign:=Label.new()
-  _props.add_child(sign)
-  sign.position=_point(plan.center(room))+Vector2(-62,-120)
-  sign.z_index=3
-  sign.text=signs[room]
-  sign.add_theme_color_override("font_outline_color",Color("141526"))
-  sign.add_theme_constant_override("outline_size",5)
+ for room in plan.firm().rooms.size():
   if plan.staff(room)>0 and plan.is_open(room):_add_person(plan.staff(room),plan.staff_cell(room))
  put_player(plan.center(0))
 
@@ -82,6 +80,7 @@ func set_zoom(value:float) -> void:
 
 func put_player(c:Vector2i) -> void:
  _player.position=_point(c)
+ _camera.reset_smoothing()
 
 # Posición exacta, para volver al mismo punto después de reconstruir.
 func spot() -> Variant:
@@ -100,17 +99,46 @@ func meters(c:Vector2i) -> int:
  return int(_player.position.distance_to(_point(c))/32)
 
 func pose(action:String) -> void:
+ if action=="teclear":_speed=Vector2.ZERO
  _anim.play(action+"_"+_facing)
+
+# v llega en direcciones de pantalla: arriba es arriba. En casillas eso es una diagonal.
+func _heading(v:Vector2) -> Vector2:
+ return Vector2(v.x+v.y,v.y-v.x)*0.70711
+
+# Los dibujos solo miran en diagonal: al ir recto se conserva el último lado.
+func _face(v:Vector2) -> void:
+ var south:=_facing.begins_with("sur") if absf(v.y)<0.1 else v.y>0
+ var east:=_facing.ends_with("este") and not _facing.ends_with("oeste") if absf(v.x)<0.1 else v.x>0
+ _facing=("sur" if south else "nor")+("este" if east else "oeste")
 
 # Un paso de movimiento. Devuelve si Alex avanzó.
 func walk(v:Vector2,running:bool,busy:bool) -> bool:
  var before:=_player.position
- if v!=Vector2.ZERO:_facing=("sur" if v.x+v.y>=0 else "nor")+("este" if v.x>=v.y else "oeste")
+ if v!=Vector2.ZERO:_face(v)
+ _anim.speed_scale=1.5 if running else 1.0
  pose("usar" if busy else ("caminar" if v!=Vector2.ZERO else "reposo"))
- _player.velocity=Vector2(v.x-v.y,(v.x+v.y)*0.5)*(RUN if running else WALK)
+ var goal:=_heading(v)*(RUN if running else WALK)
+ _speed=_speed.move_toward(goal,(BRAKE if v==Vector2.ZERO else PUSH)*get_physics_process_delta_time())
+ _player.velocity=Vector2(_speed.x-_speed.y,(_speed.x+_speed.y)*0.5)
  _player.move_and_slide()
- if not plan.walkable($Piso.local_to_map(_player.position)):_player.position=before
- return _player.position.distance_to(before)>0.1
+ if not plan.walkable($Piso.local_to_map(_player.position)):_slide(before)
+ return _player.position.distance_to(before)>0.3
+
+# Junto a una sala cerrada sigue avanzando por el eje que esté libre.
+func _slide(before:Vector2) -> void:
+ var d:=_player.position-before
+ var along:=Vector2(d.x/2+d.y,d.y-d.x/2)
+ for option in [Vector2(along.x,along.x/2),Vector2(-along.y,along.y/2)]:
+  if plan.walkable($Piso.local_to_map(before+option)):
+   _player.position=before+option
+   return
+ _player.position=before
+
+# Casilla con decimales, para el mapa.
+func where() -> Vector2:
+ var d:=_player.position-_point(Vector2i.ZERO)
+ return Vector2(d.x/64+d.y/32,d.y/32-d.x/64)
 
 # Transparenta lo que tapa a Alex y mueve la marca de destino.
 func refresh() -> void:

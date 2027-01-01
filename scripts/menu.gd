@@ -4,7 +4,7 @@ const UI=preload("res://scripts/interfaz.gd")
 
 const P=preload("res://scripts/preferencias.gd")
 const HOME="res://scenes/menu.tscn"
-const GAME="res://scenes/carrera.tscn"
+const GAMES=["res://scenes/carrera.tscn","res://scenes/carrera_3d.tscn"]
 const SAVE="user://carrera_1.json"
 const MINT=Color("72f0cd")
 const WHITE=Color("f5f5ff")
@@ -184,7 +184,7 @@ func launch(reset:bool) -> void:
 	P.fresh=reset
 	clear_view()
 	home=false
-	get_tree().change_scene_to_file(GAME)
+	get_tree().change_scene_to_file(GAMES[1 if P.values.view3d else 0])
 
 func pause_game(current:Node) -> void:
 	game=current
@@ -304,9 +304,10 @@ func options(tab:int) -> void:
 			slider(tr2("Ambiente de oficina","Office ambience"),"ambient")
 			button(page,tr2("Probar sonido","Test sound"),preview,false,UI.Glyph.SOUND)
 		2:
+			select(tr2("Vista","View"),"view3d",[true,false],[tr2("3D (prueba)","3D (preview)"),"2D"])
 			select(tr2("Límite de FPS","Frame rate cap"),"fps",[30,60,120,0],["30","60","120",tr2("Sin límite","Unlimited")])
 			select(tr2("Sincronización vertical","Vertical sync"),"sync",[true,false],[tr2("Sí","On"),tr2("No","Off")])
-			select(tr2("Zoom de cámara","Camera zoom"),"zoom",[1.3,1.7,2.0,2.5],["130%","170%","200%","250%"])
+			select(tr2("Zoom de cámara","Camera zoom"),"zoom",P.ZOOMS,["130%","170%","200%","250%"])
 			select(tr2("Animación ambiental","Ambient motion"),"motion",[true,false],[tr2("Sí","On"),tr2("No","Off")])
 		3:
 			select(tr2("Modo de pantalla","Display mode"),"full",[false,true],[tr2("Ventana","Windowed"),tr2("Pantalla completa","Fullscreen")])
@@ -336,7 +337,7 @@ func options(tab:int) -> void:
 		tip.add_child(screen)
 		var tips:=[tr2("Puedes cambiar de idioma sin perder las pistas del caso.","Switch languages without losing the clues in your case."),
 			tr2("Los pasos y las alertas usan el volumen de efectos.","Footsteps and ticket alerts use the effects volume."),
-			tr2("Reduce el zoom para ver más puestos y pasillos.","Zoom out to see more desks and corridors."),
+			tr2("Reduce el zoom para ver más puestos y pasillos. En la partida también sirve la rueda del ratón.","Zoom out to see more desks and corridors. The mouse wheel also works while playing."),
 			tr2("El tamaño de ventana se aplica al salir de pantalla completa.","Window size applies when you leave fullscreen.")]
 		label(tip,tips[tab],17,WHITE)
 	var actions:=HBoxContainer.new()
@@ -359,7 +360,7 @@ func keys_view() -> void:
 	scroll.add_child(grid)
 	var labels:=[tr2("Arriba","Up"),tr2("Abajo","Down"),tr2("Izquierda","Left"),tr2("Derecha","Right"),tr2("Correr","Run"),tr2("Interactuar","Interact"),tr2("Manual","Handbook"),tr2("Notas","Notes")]
 	for i in P.DEFAULT.size():
-		var title:String=labels[i] if i<8 else tr2("Herramienta ","Tool ")+str(i-7)
+		var title:String=labels[i] if i<8 else (tr2("Mapa","Map") if i==15 else tr2("Herramienta ","Tool ")+str(i-7))
 		label(grid,title,16).custom_minimum_size.x=163
 		var b:=button(grid,P.key(i),bind_key.bind(i))
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -401,6 +402,14 @@ func apply_settings() -> void:
 	var display:bool=section==3 or previous.full!=P.values.full or previous["size"]!=P.values["size"] or full!=P.values.full
 	P.apply(display)
 	var saved:=P.persist()
+	if paused and previous.view3d!=P.values.view3d:
+		# Otra vista es otra escena: guarda y vuelve a entrar en la misma jornada.
+		game.save()
+		paused=false
+		section=-1
+		get_tree().paused=false
+		launch(false)
+		return
 	if paused:game.refresh_options(previous.en!=P.values.en or previous["keys"]!=P.values["keys"])
 	back()
 	var target:=root
@@ -451,6 +460,6 @@ func _input(event:InputEvent) -> void:
 	elif home:show_home()
 	else:
 		var current=get_tree().current_scene
-		if current==null or current.scene_file_path!=GAME or current.terminal_open:return
+		if current==null or current.scene_file_path not in GAMES or current.terminal_open:return
 		pause_game(current)
 	get_viewport().set_input_as_handled()

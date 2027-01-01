@@ -2,7 +2,7 @@
 
 ## Prototipo jugable
 
-Pulsa F5 para abrir el menú principal o F6 en scenes/carrera.tscn para entrar directamente. Esc pausa la partida. Por defecto usa WASD o flechas, Shift para correr, las teclas 1 a 7 para elegir equipo y E sobre la marca. El minimapa sigue los ejes del suelo. D avanza una columna y S una fila. El verde indica tu posición y » el destino. Las franjas claras permiten cruzar los sectores cerrados. Vuelve a TI después del último encargo. El archivo user://carrera_1.json registra intervenciones y decisiones. Al cargar reapareces en TI.
+Pulsa F5 para abrir el menú principal o F6 en scenes/carrera.tscn para entrar directamente. Esc pausa la partida. Por defecto usa WASD o flechas, Shift para correr, las teclas 1 a 7 para elegir equipo y E sobre la marca. El minimapa muestra la sede completa. Las teclas siguen las direcciones de la pantalla y M abre el mapa completo. El verde indica tu posición y el anillo dorado el destino. Las franjas claras permiten cruzar los sectores cerrados. Vuelve a TI después del último encargo. El archivo user://carrera_1.json registra intervenciones y decisiones. Al cargar reapareces en TI.
 
 ## Sedes y circulación
 
@@ -27,7 +27,7 @@ La columna de dimensiones indica el rectángulo que contiene la sede. Las baldos
 
 Nexo concentra los primeros encargos alrededor de TI, con plantas, madera y zonas de atención. Ruta Sur separa el acceso de los andenes y el despacho mediante dos filas largas de módulos de carga. Prisma dispone los estudios y cabinas alrededor de un patio sin suelo transitable. Nodo Austral reserva las alas para equipos de red y almacenamiento. El núcleo enlaza los sectores de monitoreo, redes y balanceo.
 
-El minimapa sigue la planta de cada sede. D avanza una columna y S una fila. Las franjas claras cruzan los límites de las salas sin conceder acceso a su interior. La jornada requiere cerrar todos los tickets y el regreso a TI. Los permisos se reinician al comenzar el siguiente ciclo, mientras Alex conserva su equipo.
+El minimapa sigue la planta de cada sede. Está girado igual que la cámara. Las franjas claras cruzan los límites de las salas sin conceder acceso a su interior. La jornada requiere cerrar todos los tickets y el regreso a TI. Los permisos se reinician al comenzar el siguiente ciclo, mientras Alex conserva su equipo.
 
 Las herramientas se entregan por jornada durante el primer ciclo. El día 1 se obtienen el mouse y el teclado, el 2 el destornillador y el cable, el 3 el probador, el 4 el USB y el 5 el manual.
 
