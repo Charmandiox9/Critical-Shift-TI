@@ -2,6 +2,7 @@ extends RefCounted
 # Muebles hechos con código. Una casilla mide 1 unidad y el frente mira hacia +Z.
 # Lo que aún no tiene modelo sale como bloque, con medidas y color tomados de su PNG.
 const BASE="res://assets/oficina/"
+const SURFACE=preload("res://assets/oficina/superficie.gdshader")
 const SCREEN=preload("res://assets/ui/pantalla.gdshader")
 const OAK=Color("e0a465")
 const OAK_DARK=Color("b87a45")
@@ -118,23 +119,25 @@ static func _shape(root:Node3D,asset:String) -> void:
 
 # Une las cajas opacas en una sola malla con el color en los vértices: se dibujan de una vez.
 # Las luces se unen por color; vidrios y pantallas quedan aparte. Con deep incluye los grupos internos.
-static func bake(root:Node3D,deep:bool) -> void:
-	if not _paints.has("vertices"):
-		var coat:=StandardMaterial3D.new()
-		coat.vertex_color_use_as_albedo=true
-		coat.vertex_color_is_srgb=true
-		coat.roughness=0.85
-		_paints["vertices"]=coat
+# moving es para personas: el ruido va pegado al cuerpo y su piel no se confunde con madera.
+static func bake(root:Node3D,deep:bool,moving:=false) -> void:
+	var name:="persona" if moving else "vertices"
+	if not _paints.has(name):
+		var skin:=ShaderMaterial.new()
+		skin.shader=SURFACE
+		skin.set_shader_parameter("moving",moving)
+		_paints[name]=skin
 	var groups:={}
 	for node in root.find_children("*","MeshInstance3D",deep,false):
 		var m:=node.material_override as StandardMaterial3D
 		if m==null or m.albedo_color.a<1.0 or m.roughness<0.8:continue
-		var coat:StandardMaterial3D=m if m.emission_enabled else _paints["vertices"]
+		var coat:Material=m if m.emission_enabled else _paints[name]
 		if not groups.has(coat):groups[coat]=[]
 		groups[coat].append(node)
 	for coat in groups:_merge(root,groups[coat],coat)
 
-static func _merge(root:Node3D,nodes:Array,coat:StandardMaterial3D) -> void:
+static func _merge(root:Node3D,nodes:Array,coat:Material) -> void:
+	var moving:bool=coat==_paints.get("persona")
 	var points:=PackedVector3Array()
 	var normals:=PackedVector3Array()
 	var colors:=PackedColorArray()
@@ -147,7 +150,9 @@ static func _merge(root:Node3D,nodes:Array,coat:StandardMaterial3D) -> void:
 		normals.append_array(Transform3D(place.basis.inverse().transposed(),Vector3.ZERO)*data[Mesh.ARRAY_NORMAL])
 		var tint:=PackedColorArray()
 		tint.resize(points.size()-base)
-		tint.fill(node.material_override.albedo_color)
+		var color:Color=node.material_override.albedo_color
+		color.a=_stuff(color,place.basis*node.get_aabb().size,moving)
+		tint.fill(color)
 		colors.append_array(tint)
 		for i in data[Mesh.ARRAY_INDEX]:order.append(base+i)
 		node.free()
@@ -164,6 +169,12 @@ static func _merge(root:Node3D,nodes:Array,coat:StandardMaterial3D) -> void:
 	whole.mesh=mesh
 	whole.material_override=coat
 	root.add_child(whole)
+
+# De qué es cada caja, según su color: ver superficie.gdshader. La veta sigue el lado más largo.
+static func _stuff(color:Color,size:Vector3,moving:bool) -> float:
+	if moving:return 1.0 if color.s>0.3 and (color.h>0.14 or color.s>0.6) else 0.0
+	if color.h<0.04 or color.h>0.12 or color.s<0.35 or color.v<0.3:return 0.0
+	return [0.25,0.5,0.75][size.abs().max_axis_index()]
 
 static func legs(root:Node3D,w:float,d:float,h:float,color:Color) -> void:
 	for x in [-1,1]:

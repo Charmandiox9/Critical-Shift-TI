@@ -63,7 +63,7 @@ func setup(id:int) -> void:
 	_body.add_child(head)
 	head.position=Vector3(0,21.6,0)*U
 	_face(skin,Color(look.pelo),look.rasgos)
-	for part in _legs+_arms+[_body,head]:Props.bake(part,false)
+	for part in _legs+_arms+[_body,head]:Props.bake(part,false,true)
 
 func _face(skin:Color,hair:Color,traits:Array) -> void:
 	var dark:=hair.darkened(0.25)
