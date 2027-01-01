@@ -154,6 +154,27 @@ static func wall(root:Node3D,turned:bool,window:bool) -> void:
 	pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if window:box(root,Vector3(0.95,0.05,0.08),Vector3(0.025,0.85,0),Color("e9dcc0"))
 
+# Panel de piso a techo para la primera persona.
+static func panel(root:Node3D,turned:bool,kind:String,tall:float) -> void:
+	if turned:root.rotation.y=PI/2
+	var paint_color:=Color("3a4363") if kind=="cerrado" else Color("ebe4d6")
+	if kind=="dintel":
+		box(root,Vector3(1.0,tall-2.2,0.14),Vector3(0,(tall+2.2)/2,0),paint_color)
+		return
+	if kind in ["muro","cerrado"]:
+		box(root,Vector3(1.0,tall,0.14),Vector3(0,tall/2,0),paint_color)
+		box(root,Vector3(1.0,0.12,0.17),Vector3(0,0.06,0),Color("434a68"))
+		if kind=="muro":box(root,Vector3(1.0,0.04,0.16),Vector3(0,1.0,0),Color("93a9c4"))
+		return
+	# Ventana interior o fachada: zócalo, vidrio y cabezal.
+	box(root,Vector3(1.0,0.8,0.14),Vector3(0,0.4,0),paint_color)
+	box(root,Vector3(1.0,0.12,0.17),Vector3(0,0.06,0),Color("434a68"))
+	box(root,Vector3(1.0,0.05,0.2),Vector3(0,0.82,0),CREAM)
+	box(root,Vector3(1.0,tall-2.2,0.14),Vector3(0,(tall+2.2)/2,0),paint_color)
+	box(root,Vector3(0.05,1.4,0.1),Vector3(-0.475,1.5,0),Color("8e9ab5"))
+	var pane:=box(root,Vector3(0.95,1.4,0.03),Vector3(0.025,1.5,0),Color(0.6,0.82,0.95,0.16),0.1)
+	pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 static func block(root:Node3D,asset:String) -> void:
 	if not _sizes.has(asset):_sizes[asset]=measure(asset)
 	var data:Array=_sizes[asset]

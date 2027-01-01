@@ -54,6 +54,7 @@ Tras resolver todos los tickets, vuelve al centro de TI o usa **Cerrar jornada**
 ## Código
 
 - `scripts/carrera.gd` contiene las reglas, la interfaz y el guardado. Trabaja con salas y casillas.
+- `scripts/mundo_2d.gd`, `scripts/mundo_3d.gd` y `scripts/mundo_fp.gd` dibujan la misma sede en 2D, en 3D desde arriba y en primera persona (prototipo). Se elige en **Configuración → Gráficos → Vista**.
 - `scripts/plano.gd` calcula la planta de cada sede a partir de `assets/oficina/sedes.gd`, sin dibujar nada.
 - `scripts/mundo_2d.gd` dibuja la sede y mueve a Alex. Para probar otro mundo, crea un nodo con las mismas funciones públicas y ponlo como `Mundo` en `scenes/carrera.tscn`.
 

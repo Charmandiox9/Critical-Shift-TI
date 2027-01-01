@@ -1,0 +1,317 @@
+extends "res://scripts/mundo_3d.gd"
+# Prototipo en primera persona: la misma sede que mundo_3d.gd vista desde los ojos de Alex.
+# Solo cambia cámara, ratón, paredes y luz. Una casilla mide un metro.
+const EYES=1.55
+const TALL=2.7
+const ARM=1.9
+const AIM=0.82
+const TURN=0.0024
+var _yaw:=0.0
+var _pitch:=0.0
+var _looking:=false
+var _stride:=0.0
+var _cross:=Panel.new()
+var _prompt:=Label.new()
+
+func _ready() -> void:
+	super()
+	_camera.projection=Camera3D.PROJECTION_PERSPECTIVE
+	_camera.near=0.05
+	_camera.far=90
+	set_zoom(P.values.zoom)
+	_anim.hide()
+	for node in [_cross,_prompt]:
+		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		_overlay.add_child(node)
+	_prompt.add_theme_font_size_override("font_size",16)
+	_prompt.add_theme_color_override("font_color",UI.INK)
+	_prompt.add_theme_stylebox_override("normal",UI.box("active",6))
+
+func _light() -> void:
+	var world:=WorldEnvironment.new()
+	var env:=Environment.new()
+	var sky:=ProceduralSkyMaterial.new()
+	sky.sky_top_color=Color("5b8fd0")
+	sky.sky_horizon_color=Color("d5e4f0")
+	sky.ground_horizon_color=Color("b9c6d2")
+	sky.ground_bottom_color=Color("7d8b9c")
+	env.sky=Sky.new()
+	env.sky.sky_material=sky
+	env.background_mode=Environment.BG_SKY
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("e2e0e6")
+	env.ambient_light_energy=0.6
+	env.ssao_enabled=true
+	env.ssao_radius=0.7
+	env.ssao_intensity=2.0
+	env.glow_enabled=true
+	env.glow_intensity=0.35
+	env.glow_hdr_threshold=1.1
+	world.environment=env
+	add_child(world)
+	# El sol entra por las ventanas de la fachada; el techo tapa el resto.
+	var sun:=DirectionalLight3D.new()
+	sun.rotation_degrees=Vector3(-38,-32,0)
+	sun.light_color=Color("ffe3bd")
+	sun.light_energy=1.1
+	sun.shadow_enabled=true
+	sun.directional_shadow_max_distance=35
+	add_child(sun)
+
+# --- Mirar ---
+
+# El ratón queda capturado solo mientras se juega: cualquier ventana abierta lo suelta.
+func _process(_delta:float) -> void:
+	_grab(not get_parent().occupied() and get_window().has_focus())
+
+func _notification(what:int) -> void:
+	if what in [NOTIFICATION_PAUSED,NOTIFICATION_EXIT_TREE]:_grab(false)
+
+func _grab(on:bool) -> void:
+	if on==_looking:return
+	_looking=on
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+func _input(event:InputEvent) -> void:
+	if not _looking:return
+	if event is InputEventMouseMotion:
+		# Con más zoom el mismo gesto gira menos.
+		var step:float=TURN*P.values.look*_camera.fov/65.0
+		_turn(_yaw-event.relative.x*step,_pitch-event.relative.y*step)
+	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		get_parent().interact()
+		get_viewport().set_input_as_handled()
+
+func _turn(yaw:float,pitch:float) -> void:
+	_yaw=wrapf(yaw,-PI,PI)
+	_pitch=clampf(pitch,-1.35,1.35)
+	_camera.rotation=Vector3(_pitch,_yaw,0)
+
+func face(c:Vector2i) -> void:
+	var gap:=_point(c)-_player.position
+	_turn(atan2(-gap.x,-gap.z),-0.2)
+
+# Hacia dónde mira Alex, en casillas.
+func look_dir() -> Vector2:
+	return Vector2(0,-1).rotated(-_yaw)
+
+func set_zoom(value:float) -> void:
+	_camera.fov=65.0-(value-1.7)*25.0
+
+# --- Alex ---
+
+func spot() -> Variant:
+	return [_player.position,_yaw,_pitch]
+
+func return_to(place:Variant) -> void:
+	_player.position=place[0]
+	_turn(place[1],place[2])
+	_follow()
+
+func _heading(v:Vector2) -> Vector2:
+	return v.rotated(-_yaw)
+
+func _follow(delta:=0.0) -> void:
+	_look=_player.position if delta<=0.0 else _look.lerp(_player.position,1.0-exp(-25.0*delta))
+	var sway:=0.0
+	if P.values.motion:
+		_stride+=_speed.length()*delta
+		sway=sin(_stride*4.2)*0.022*minf(_speed.length()/WALK,1.0)
+	_camera.position=_look+Vector3(0,EYES+sway,0)
+
+# Cuánto apunta la mirada a una casilla, sin contar la altura: 1 es de frente.
+func _aim(c:Vector2i) -> float:
+	var gap:=Vector2(c)-where()
+	return 1.0 if gap.length()<0.6 else look_dir().dot(gap.normalized())
+
+func _close(c:Vector2i) -> bool:
+	return where().distance_to(Vector2(c))<=ARM
+
+# Hay que estar cerca y mirarlo. Entre la marca y el PC gana el que esté más al centro.
+func reaches(c:Vector2i) -> bool:
+	if not _close(c):return false
+	if not _gear.has(c) and not _guest_at(c):return true
+	if _aim(c)<AIM:return false
+	for rival in [_target,plan.desk()]:
+		if rival!=c and _close(rival) and _aim(rival)>_aim(c):return false
+	return true
+
+func _guest_at(c:Vector2i) -> bool:
+	return is_instance_valid(_guest) and _cell(_guest.position)==c
+
+func refresh() -> void:
+	var view:=get_viewport().get_visible_rect().size
+	var ready:bool=reaches(_target) and room()==plan.zone(_target)
+	_cross.size=Vector2.ONE*(10 if ready else 6)
+	_cross.position=view/2-_cross.size/2
+	_cross.add_theme_stylebox_override("panel",UI.solid(UI.MINT if ready else Color("ffffffb0"),5))
+	# En el PC ya aparece el botón «PC de Alex».
+	_prompt.visible=ready and _target!=plan.desk()
+	if ready:
+		var talk:=_guest_at(_target)
+		_prompt.text=" %s  ·  %s "%[_marker.get_meta("key",""),("Talk" if talk else "Use") if P.values.en else ("Hablar" if talk else "Usar")]
+		_prompt.reset_size()
+		_prompt.position=view/2+Vector2(-_prompt.size.x/2,26)
+	_marker.visible=not ready
+	_place_marker(view)
+	for alarm in _alarms.values():
+		alarm.light_energy=0.8+sin(Time.get_ticks_msec()*0.006)*(0.5 if P.values.motion else 0.0)
+
+# La marca se ve a través de las paredes; fuera de la vista se pega al borde más cercano.
+func _place_marker(view:Vector2) -> void:
+	var goal:=_point(_target)+Vector3(0,2.0,0)
+	var side:=_camera.to_local(goal).x
+	var at:=Vector2(-1,0) if _camera.is_position_behind(goal) else _camera.unproject_position(goal)
+	var key:String=_marker.get_meta("key","")
+	if at.x<40 or at.x>view.x-40:
+		_marker.text=" %s › "%key if side>0 else " ‹ %s "%key
+		at=Vector2(view.x-50 if side>0 else 50.0,view.y*0.45)
+	else:_marker.text=" %s "%key
+	_marker.reset_size()
+	var bob:=sin(Time.get_ticks_msec()*0.005)*5.0 if P.values.motion else 0.0
+	_marker.position=Vector2(at.x-_marker.size.x/2,clampf(at.y-_marker.size.y+bob,150,view.y-180))
+
+# Aquí el «!» no se ve a través de las paredes: para eso está la marca.
+func break_down(c:Vector2i) -> void:
+	super(c)
+	for sign in _alarms[c].find_children("*","Label3D",true,false):
+		sign.no_depth_test=false
+		sign.pixel_size*=0.45
+		sign.position.y=0.05
+
+func point_to(c:Vector2i,key:String) -> void:
+	super(c,key)
+	_marker.set_meta("key",key)
+
+# --- Sede ---
+
+func build(new_plan) -> void:
+	super(new_plan)
+	_add_ceiling()
+	_add_edges()
+	for room in plan.firm().rooms.size():
+		if plan.is_open(room):_add_room(room)
+	face(plan.desk())
+
+func _add_piece(asset:String,c:Vector2i,is_wall:bool) -> void:
+	# Las salas cerradas quedan tapiadas por _add_edges.
+	if not plan.is_open(plan.zone(c)):return
+	if not is_wall:
+		super(asset,c,false)
+		return
+	var along_x:=asset.ends_with("izq")
+	var body:=_panel(_point(c),along_x,"ventana" if asset.begins_with("ventana") else "muro")
+	# En la esquina cada panel cubre solo su lado.
+	var half:=int(plan.firm().size_cells/2)
+	if c==plan.center(plan.zone(c))+Vector2i(1-half,1-half):
+		var model:Node3D=body.get_child(0)
+		model.scale.x=0.57
+		model.position=Vector3(0.215,0,0) if along_x else Vector3(0,0,0.215)
+
+func _panel(at:Vector3,along_x:bool,kind:String) -> Node3D:
+	var body:=StaticBody3D.new()
+	_props.add_child(body)
+	body.position=at
+	var model:=Node3D.new()
+	body.add_child(model)
+	Props.panel(model,not along_x,kind,TALL)
+	if kind!="dintel":_hit(body,Vector3(1.0,TALL,0.2) if along_x else Vector3(0.2,TALL,1.0))
+	return body
+
+# Fachada donde termina el edificio y tabique en el borde de cada sala cerrada.
+func _add_edges() -> void:
+	var area:Vector2i=plan.size()
+	var signed:={}
+	for x in area.x:
+		for y in area.y:
+			var c:=Vector2i(x,y)
+			if not plan.walkable(c):continue
+			for step in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+				var beyond:Vector2i=c+step
+				if plan.walkable(beyond):continue
+				var at:=(_point(c)+_point(beyond))/2
+				var along_x:bool=step.x==0
+				var room:int=plan.zone(beyond)
+				if room<0:
+					_panel(at,along_x,"fachada")
+					continue
+				_panel(at,along_x,"cerrado")
+				var id:=[room,step]
+				var middle:Vector2i=plan.center(room)
+				if not signed.has(id) and (c.x==middle.x if along_x else c.y==middle.y):
+					signed[id]=true
+					_sign(at-Vector3(step.x,0,step.y)*0.09+Vector3(0,1.7,0),-step,
+						get_parent().title(room)+"\n"+("Opens on day %d" if P.values.en else "Abre el día %d")%plan.firm().days[room],Color("ffcb68"))
+
+func _sign(at:Vector3,out:Vector2i,text:String,color:Color) -> void:
+	var sign:=Label3D.new()
+	sign.text=text
+	sign.font_size=64
+	sign.pixel_size=0.0026
+	sign.modulate=color
+	sign.outline_size=10
+	sign.outline_modulate=Color("10162a")
+	sign.double_sided=false
+	sign.visibility_range_end=11.0
+	sign.position=at
+	sign.rotation.y=atan2(out.x,out.y)
+	_props.add_child(sign)
+
+# Dinteles sobre las dos entradas, letrero por fuera y luz de techo.
+func _add_room(room:int) -> void:
+	var half:=int(plan.firm().size_cells/2)
+	var c:Vector2i=plan.center(room)
+	for k in [-1,0]:
+		_panel(_point(c+Vector2i(k,1-half)),true,"dintel")
+		_panel(_point(c+Vector2i(1-half,k)),false,"dintel")
+	var title:String=get_parent().title(room)
+	_sign(_point(c+Vector2i(0,1-half))+Vector3(-0.5,2.45,-0.09),Vector2i.UP,title,UI.WHITE)
+	_sign(_point(c+Vector2i(1-half,0))+Vector3(-0.09,2.45,-0.5),Vector2i.LEFT,title,UI.WHITE)
+	var tube:=Props.box(_props,Vector3(1.4,0.04,0.4),_point(c)+Vector3(0,TALL-0.02,0),Color.WHITE)
+	var glow:=StandardMaterial3D.new()
+	glow.emission_enabled=true
+	glow.emission=Color("fff3dc")
+	glow.emission_energy_multiplier=1.4
+	tube.material_override=glow
+	var lamp:=OmniLight3D.new()
+	lamp.position=_point(c)+Vector3(0,TALL-0.5,0)
+	lamp.light_color=Color("fff0d6")
+	lamp.light_energy=0.9
+	lamp.omni_range=6.5
+	lamp.light_specular=0.0
+	_props.add_child(lamp)
+
+func _add_ceiling() -> void:
+	var cells:=[]
+	var area:Vector2i=plan.size()
+	for x in area.x:
+		for y in area.y:
+			if plan.zone(Vector2i(x,y))>=0:cells.append(Vector2i(x,y))
+	var many:=MultiMesh.new()
+	many.transform_format=MultiMesh.TRANSFORM_3D
+	many.mesh=BoxMesh.new()
+	many.mesh.size=Vector3(1,0.2,1)
+	many.instance_count=cells.size()
+	for i in cells.size():many.set_instance_transform(i,Transform3D(Basis.IDENTITY,_point(cells[i])+Vector3(0,TALL+0.1,0)))
+	var material:=ShaderMaterial.new()
+	material.shader=Floor
+	material.set_shader_parameter("kind",4)
+	material.set_shader_parameter("tint",Color("e6e8ee"))
+	var node:=MultiMeshInstance3D.new()
+	node.multimesh=many
+	node.material_override=material
+	_props.add_child(node)
+
+# Los dibujos de siempre, a tamaño real, de pie y girando hacia la cámara.
+func _person(holder:Node3D,id:int) -> AnimatedSprite3D:
+	var sprite:=super(holder,id)
+	sprite.rotation=Vector3.ZERO
+	sprite.position=Vector3.ZERO
+	sprite.offset=Vector2(0,20)
+	sprite.pixel_size=1.65/40.0
+	sprite.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+	if id>0:
+		var body:=StaticBody3D.new()
+		holder.add_child(body)
+		_hit(body,Vector3(0.45,1.6,0.45))
+	return sprite

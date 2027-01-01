@@ -291,7 +291,7 @@ func _ready() -> void:
  prompt.text_submitted.connect(submit)
  layer.add_child(pc_button)
  UI.button(pc_button,false,UI.Glyph.MONITOR)
- pc_button.position=Vector2(566,590)
+ pc_button.position=Vector2(566,536)
  pc_button.add_theme_font_size_override("font_size",15)
  pc_button.custom_minimum_size=Vector2(148,38)
  pc_button.pressed.connect(use_pc)
@@ -465,7 +465,7 @@ func update_job() -> void:
  point_to_step()
  # Los controles solo se recuerdan al empezar la carrera; después están en la guía y en Teclas.
  note.text=""
- if cycle==0 and day==1 and closed==0:note.text=P.t("{0}{2}{1}{3} · Caminar    {4} · Correr    {5} · Interactuar    {6} · Manual    Esc · Pausa")+tx("    %s · Mapa","    %s · Map")%P.key(15)
+ if cycle==0 and day==1 and closed==0:note.text=P.t("{0}{2}{1}{3} · Caminar    {4} · Correr    {5} · Interactuar    {6} · Manual    Esc · Pausa")+tx("    %s · Mapa","    %s · Map")%P.key(15)+(tx("    Ratón · Mirar","    Mouse · Look") if world.has_method("look_dir") else "")
  if phase==Step.FIX and not remote:note.text=conclusion+P.t(" · {5} para intervenir.")
  update_kit()
 
@@ -682,6 +682,10 @@ func accept(i:int) -> void:
  choices.hide()
  build()
  save()
+
+# Hay una ventana abierta: el mundo no debe quedarse con el ratón.
+func occupied() -> bool:
+ return terminal_open or reviewing or desktop.visible
 
 func open_map() -> void:
  if terminal_open or reviewing or desktop.visible:return

@@ -80,6 +80,11 @@ func _draw() -> void:
 	var target:=_at(game.origin)
 	draw_arc(target,(9.0 if big else 4.5)+pulse*(4.0 if big else 2.0),0,TAU,20,GOAL,3.0 if big else 1.5,true)
 	var me:=_at(game.world.where())
+	# En primera persona un cono indica hacia dónde mira Alex.
+	if game.world.has_method("look_dir"):
+		var here_at:Vector2=game.world.where()
+		var far:Vector2=game.world.look_dir()*(2.2 if big else 3.2)
+		draw_colored_polygon(PackedVector2Array([me,_at(here_at+far.rotated(-0.45)),_at(here_at+far.rotated(0.45))]),Color(HERE,0.45))
 	draw_circle(me,8.0 if big else 4.5,UI.INK)
 	draw_circle(me,6.0 if big else 3.2,HERE)
 	if not big:

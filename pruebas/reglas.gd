@@ -95,13 +95,14 @@ func run() -> void:
 	var args:=OS.get_cmdline_user_args()
 	var part:String="reglas" if args.is_empty() else args[0]
 	if "3d" in args:scene="res://scenes/carrera_3d.tscn"
+	if "fp" in args:scene="res://scenes/carrera_fp.tscn"
 	await open_game()
 	if part=="reglas":await rules()
 	else:cases(int(part))
 	check(finished,"la parte se cortó antes de terminar")
 	close_game()
 	DirAccess.remove_absolute("user://carrera_1.json")
-	print("PRUEBA ",part," ","3D" if "3d" in args else "2D","  ","PASA" if failures==0 else "NO PASA (%d)"%failures)
+	print("PRUEBA ",part," ",args[1].to_upper() if args.size()>1 else "2D","  ","PASA" if failures==0 else "NO PASA (%d)"%failures)
 	quit(0 if failures==0 else 1)
 
 func cases(firm:int) -> void:
@@ -217,6 +218,7 @@ func controls() -> void:
 	var door:Vector2i=g.plan.center(1)+Vector2i(0,1)
 	g.world.put_player(door)
 	check(g.world.where().distance_to(Vector2(door))<0.1,"el mapa no sabe dónde está Alex: %s"%g.world.where())
+	if g.world.has_method("look_dir"):await eyes(door)
 	var moved:=await stroll(Vector2.RIGHT)
 	check(moved.x>0.3 and absf(moved.x+moved.y)<0.15,"derecha no va a la derecha: %s"%moved)
 	await stroll(Vector2.ZERO)
@@ -252,3 +254,25 @@ func controls() -> void:
 	old[7]=KEY_M
 	var fixed:Array=g.P.upgrade_keys(old)
 	check(fixed.size()==16 and fixed[0]==KEY_I and fixed[7]==KEY_M and fixed[15]==KEY_N,"no conserva las teclas guardadas: %s"%[fixed])
+
+# Primera persona: se avanza hacia donde se mira y hay que mirar el equipo para usarlo.
+func eyes(from:Vector2i) -> void:
+	for look in [Vector2i(0,-4),Vector2i(4,0),Vector2i(0,4),Vector2i(-4,0)]:
+		g.world.put_player(from)
+		g.world.face(from+look)
+		var ahead:=await stroll(Vector2.UP)
+		check(ahead.length()>0.5 and ahead.normalized().dot(Vector2(look)/4)>0.98,"adelante no sigue la mirada: %s con %s"%[ahead,look])
+		await stroll(Vector2.ZERO,10)
+	var desk:Vector2i=g.plan.desk()
+	g.world.put_player(desk+Vector2i(0,1))
+	g.world.face(desk)
+	check(g.world.reaches(desk),"no alcanza el PC que tiene enfrente")
+	g.world.face(desk+Vector2i(0,5))
+	check(not g.world.reaches(desk),"usa el PC de espaldas")
+	var place=g.world.spot()
+	g.world.face(desk)
+	g.world.return_to(place)
+	check(not g.world.reaches(desk),"no recupera hacia dónde miraba")
+	# El resto de la prueba usa las direcciones de la vista desde arriba.
+	g.world.put_player(from)
+	g.world.face(from+Vector2i(-4,-4))

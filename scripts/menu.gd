@@ -4,7 +4,7 @@ const UI=preload("res://scripts/interfaz.gd")
 
 const P=preload("res://scripts/preferencias.gd")
 const HOME="res://scenes/menu.tscn"
-const GAMES=["res://scenes/carrera.tscn","res://scenes/carrera_3d.tscn"]
+const GAMES=["res://scenes/carrera.tscn","res://scenes/carrera_3d.tscn","res://scenes/carrera_fp.tscn"]
 const SAVE="user://carrera_1.json"
 const MINT=Color("72f0cd")
 const WHITE=Color("f5f5ff")
@@ -184,7 +184,7 @@ func launch(reset:bool) -> void:
 	P.fresh=reset
 	clear_view()
 	home=false
-	get_tree().change_scene_to_file(GAMES[1 if P.values.view3d else 0])
+	get_tree().change_scene_to_file(GAMES[P.values.view])
 
 func pause_game(current:Node) -> void:
 	game=current
@@ -296,6 +296,7 @@ func options(tab:int) -> void:
 	match tab:
 		0:
 			select(tr2("Idioma","Language"),"en",[false,true],["Español","English"])
+			select(tr2("Sensibilidad del ratón","Mouse sensitivity"),"look",[0.5,0.75,1.0,1.5,2.0],["50%","75%","100%","150%","200%"])
 			label(page,tr2("El idioma se aplica a la carrera, los diálogos y los comandos.","Language applies to the career, dialogue and commands."),16,SOFT)
 		1:
 			select(tr2("Silenciar juego","Mute game"),"mute",[false,true],[tr2("No","Off"),tr2("Sí","On")])
@@ -304,7 +305,7 @@ func options(tab:int) -> void:
 			slider(tr2("Ambiente de oficina","Office ambience"),"ambient")
 			button(page,tr2("Probar sonido","Test sound"),preview,false,UI.Glyph.SOUND)
 		2:
-			select(tr2("Vista","View"),"view3d",[true,false],[tr2("3D (prueba)","3D (preview)"),"2D"])
+			select(tr2("Vista","View"),"view",[2,1,0],[tr2("Primera persona (prototipo)","First person (prototype)"),tr2("3D desde arriba","3D from above"),"2D"])
 			select(tr2("Límite de FPS","Frame rate cap"),"fps",[30,60,120,0],["30","60","120",tr2("Sin límite","Unlimited")])
 			select(tr2("Sincronización vertical","Vertical sync"),"sync",[true,false],[tr2("Sí","On"),tr2("No","Off")])
 			select(tr2("Zoom de cámara","Camera zoom"),"zoom",P.ZOOMS,["130%","170%","200%","250%"])
@@ -402,7 +403,7 @@ func apply_settings() -> void:
 	var display:bool=section==3 or previous.full!=P.values.full or previous["size"]!=P.values["size"] or full!=P.values.full
 	P.apply(display)
 	var saved:=P.persist()
-	if paused and previous.view3d!=P.values.view3d:
+	if paused and previous.view!=P.values.view:
 		# Otra vista es otra escena: guarda y vuelve a entrar en la misma jornada.
 		game.save()
 		paused=false
