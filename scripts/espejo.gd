@@ -23,8 +23,8 @@ func setup(camera:Camera3D,env:Environment) -> void:
 	plain.ssao_enabled=false
 	plain.ssil_enabled=false
 	_eye.environment=plain
-	# Tampoco ve las manos de primera persona (manos.gd LAYER).
-	_eye.cull_mask=0xFFFFF & ~FLOOR_LAYER & ~8
+	# Tampoco ve las manos de primera persona (manos.gd LAYER) ni la ciudad (ciudad.gd LAYER).
+	_eye.cull_mask=0xFFFFF & ~FLOOR_LAYER & ~8 & ~16
 	add_child(_eye)
 	_eye.current=true
 
@@ -34,7 +34,7 @@ func _process(_delta:float) -> void:
 	_eye.fov=_watched.fov
 	_eye.size=_watched.size
 	_eye.near=_watched.near
-	_eye.far=_watched.far
+	_eye.far=minf(_watched.far,120.0)
 	var from:=_watched.global_transform
 	var flip:=Basis.from_scale(Vector3(1,-1,1))
 	_eye.global_transform=Transform3D(flip*from.basis*flip,from.origin*Vector3(1,-1,1))

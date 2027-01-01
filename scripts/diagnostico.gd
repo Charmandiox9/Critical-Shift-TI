@@ -1,6 +1,6 @@
 extends RefCounted
 const REMOTE = [2,3,7,8,14,16,17,20,22,25,26,31,33,36,38,41,42,45,46,50,51,56,58,59,61,62,65,68,69,70,74,75,77,78,80,83,84,87,89,90,92,94,96,98,99]
-const NAMES = ["Alex","Inés","Luis","Sol","Omar","Eva","Luz","Nico","Ana"]
+const NAMES = ["Alex","Inés","Luis","Sol","Omar","Eva","Luz","Nico","Ana","Pía","Tomás","Rita","Hugo","Maya","Iván","Nora","Beto"]
 
 
 # Diagnóstico, prueba, resultado anómalo, resultado normal, observación, sospecha y cierre.

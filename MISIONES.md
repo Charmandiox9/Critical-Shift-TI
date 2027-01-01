@@ -1,14 +1,14 @@
 # Misiones de Critical Shift TI
 
-Cada ciclo dura cinco días. El turno sortea tres casos de cinco, en salas diferentes y con al menos un acceso del día. Se mezclan también los casos del primer turno. La partida conserva la selección hasta el cierre. Cada caso sortea su causa al activarse y guarda la sospecha, las preguntas y los resultados. Los encargos de consola suman 5–7, 9, 13 o 15 según la empresa. La galería hace un sorteo independiente para previsualizar los casos.
+Cada ciclo dura cinco días. Cada turno trae sus cinco casos en orden sorteado, entre las 8:00 y las 14:00. La partida conserva ese orden hasta el cierre. Cada caso sortea su causa al activarse y guarda la sospecha, las preguntas y los resultados. Los encargos de consola suman 9, 14, 21 o 25 según la empresa. La galería permite previsualizar los casos de cada día.
 
 ## Cómo jugar
 
-Abre scenes/carrera.tscn con F6. Cada turno nuevo combina al menos un encargo remoto y uno presencial. El anillo dorado del minimapa indica adónde ir y la alerta roja señala el equipo afectado.
+Abre scenes/carrera.tscn con F6. Cada turno combina encargos remotos y presenciales. El anillo dorado del minimapa indica adónde ir, o el ascensor si es en otro piso, y la alerta roja señala el equipo afectado.
 
 - **Remoto**. Ve a la estación principal de Soporte TI y pulsa E. Habla por chat, revisa los registros y, si dudas, ejecuta comandos antes de elegir una causa y una reparación. F1 abre el manual antes de intervenir.
 - **Presencial**. Sigue la E hasta el compañero, pregunta qué observó y ve al equipo. Pulsa E para probar o diagnosticar. Tras identificar la causa, selecciona una herramienta con 1–7 o utiliza la consola local pulsando E. Escape cierra un diálogo.
-- **Evaluación**. Preguntar es gratis. Cada prueba gasta 30 segundos del plazo. Cada hipótesis equivocada, cada solución equivocada y cada ticket cerrado fuera de plazo restan cinco puntos por separado. Puedes cambiar de caso en Tickets con **Atender ahora**. Los plazos de los casos pendientes siguen corriendo. Al cerrar todos los casos vuelve al centro de TI para cerrar el turno.
+- **Evaluación**. Preguntar es gratis. Cada prueba gasta 30 minutos, o 20 si tomaste café. Cada hipótesis equivocada, cada solución equivocada y cada ticket cerrado fuera de plazo restan cinco puntos por separado. Puedes cambiar de caso en Tickets con **Atender ahora**. Los plazos de los casos pendientes siguen corriendo. Al resolverlos todos, o desde las 18:00, vuelve a TI para cerrar el turno.
 
 El guardado conserva el sorteo y la etapa alcanzada. Al volver a cargar, Alex aparece en TI. Los turnos guardados antes del cambio conservan los encargos asignados y pueden tener una sola modalidad.
 
@@ -18,7 +18,7 @@ Los 45 casos remotos admiten tres causas cada uno. Son 135 variantes atendidas d
 
 1. Pregunta por el síntoma, la hora o la sospecha del usuario. Puedes volver al chat desde el escritorio.
 2. Compara la cronología con el registro. Un aviso seguido de una recuperación puede ser ajeno al incidente.
-3. Las consultas son opcionales y gastan 30 segundos cada una. Cada informe conserva los resultados anteriores. Una hipótesis errónea descuenta cinco puntos.
+3. Las consultas son opcionales y gastan 30 minutos cada una. Cada informe conserva los resultados anteriores. Una hipótesis errónea descuenta cinco puntos.
 4. Confirma el diagnóstico y elige una corrección. Una reparación equivocada descuenta cinco puntos. El usuario confirma por chat si se resolvió.
 5. Escape conserva el avance. Consulta F1 y F2 fuera de la sesión. Una partida anterior sin causa remota guardada conserva el turno y comienza el caso activo por el chat.
 
@@ -29,9 +29,9 @@ Las filas remotas indican causa, comando de comprobación y acción correctiva. 
 Cada uno de los 55 casos presenciales tiene dos o tres causas posibles. Hay 138 combinaciones de caso y causa. Al cargar una partida anterior se mantiene la cola y se reinicia la investigación presencial que no tuviera una causa guardada.
 
 1. Habla con el empleado. Puedes preguntar por lo observado, el contexto y la sospecha. La observación es fiable. El contexto puede ser coincidencia. La sospecha es una opinión y puede equivocarse.
-2. Pulsa E al lado del equipo. Puedes diagnosticar con la observación o gastar 30 segundos por prueba. También puedes dejar un arreglo provisional una vez por jornada, hasta el día 4.
+2. Pulsa E al lado del equipo. Puedes diagnosticar con la observación o gastar 30 minutos por prueba. También puedes dejar un arreglo provisional una vez por jornada, hasta el día 4.
 3. Elige el diagnóstico. Una hipótesis errónea descuenta cinco puntos. F2 abre las notas fuera de los diálogos.
-4. Intervén con la herramienta o el comando local. Si no llevas la herramienta, pídela por 10 segundos o cámbiala gratis en Soporte TI. Las acciones incorrectas siguen costando cinco puntos.
+4. Intervén con la herramienta o el comando local. Si no llevas la herramienta, pídela por 10 minutos o cámbiala gratis en Soporte TI. Las acciones incorrectas siguen costando cinco puntos.
 
 La probabilidad de recibir una sospecha incorrecta es del 35 % en Nexo Norte, 45 % en Ruta Sur, 55 % en Prisma Digital y 60 % en Nodo Austral. Estos valores son ajustes iniciales de dificultad.
 

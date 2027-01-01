@@ -1,7 +1,11 @@
 extends RefCounted
 
 const P=preload("res://scripts/preferencias.gd")
+# El reloj avanza un minuto por segundo real. elapsed son los minutos desde las 8:00.
 const LIMITS=[120,240,360]
+const OPENS=8*60
+# Minutos de jornada: a las 18:00 se puede cerrar.
+const DAY=600
 const COLORS=[Color("ff918c"),Color("ffd278"),Color("83e5dc")]
 var elapsed:=0.0
 var cases:Dictionary={}
@@ -9,12 +13,16 @@ var cases:Dictionary={}
 func begin(queue:Array,closed:int,legacy:=false) -> void:
  elapsed=0.0
  cases.clear()
- var times:=[0,randi_range(30,45),randi_range(65,90)]
- var levels:=[0,1,2]
+ # Llegan cinco repartidos hasta las 14:00. Las partidas anteriores traían tres.
+ var fresh:=3 if queue.size()<5 else 5
+ var times:=[0,randi_range(30,45),randi_range(65,90)] if fresh==3 else [0,randi_range(20,45),randi_range(90,130),randi_range(180,230),randi_range(290,350)]
+ var levels:=[0,1,2] if fresh==3 else [0,1,1,2,2]
  levels.shuffle()
- # Un caso que vuelve se suma a los tres del día, abre la jornada y es urgente.
- if queue.size()>3:
-  times=[0,randi_range(15,25),randi_range(35,50),randi_range(65,90)]
+ # Lo que viene de ayer se suma a los nuevos y abre la jornada.
+ var old:=maxi(0,queue.size()-fresh)
+ if old>0:times[0]=randi_range(15,30)
+ for i in old:
+  times.push_front(0)
   levels.push_front(0)
  for i in queue.size():
   var arrival:int=0 if legacy or i<=closed else times[i]
@@ -41,9 +49,25 @@ func record(key:int) -> Dictionary:
 func arrived(key:int) -> bool:
  return elapsed>=record(key).at
 
-func remaining(key:int) -> int:
+# Minuto en que vence. Lo normal vence como tarde al cierre, salvo que haya llegado después.
+func due(key:int) -> float:
  var item:=record(key)
- return ceili(item.at+LIMITS[int(item.priority)]-elapsed)
+ var limit:float=item.at+LIMITS[int(item.priority)]
+ return minf(limit,DAY) if int(item.priority)==2 and item.at<DAY-60 else limit
+
+func allowed(key:int) -> int:
+ return int(due(key)-record(key).at)
+
+func remaining(key:int) -> int:
+ return ceili(due(key)-elapsed)
+
+# Hora del reloj para un minuto de la jornada.
+func hour(minute:float) -> String:
+ var n:=OPENS+int(minute)
+ return "%d:%02d"%[n/60,n%60]
+
+func hours() -> float:
+ return (OPENS+elapsed)/60.0
 
 func priority(key:int) -> String:
  var level:=int(record(key).priority)
@@ -54,10 +78,11 @@ func color(key:int) -> Color:
 
 func stamp(seconds:float) -> String:
  var n:=ceili(absf(seconds))
- return "%02d:%02d"%[n/60,n%60]
+ return "%d:%02d h"%[n/60,n%60] if n>=60 else "%d min"%n
 
 func timing(key:int) -> String:
  var item:=record(key)
+ if item.get("missed",false):return "Unattended" if P.values.en else "Sin atender"
  if item.duration>=0:
   if item.get("late",false):
    return ("Late " if P.values.en else "Tarde ")+stamp(item.duration)

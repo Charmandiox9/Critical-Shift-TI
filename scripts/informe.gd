@@ -10,16 +10,20 @@ const RED=Color("ff9e97")
 var total:=0
 var count:=0
 var pending:=false
+# Un punto por cada tarea sin apuro.
+var bonus:=0
 
 func snapshot() -> Array:
-	return [total,count,pending]
+	return [total,count,pending,bonus]
 
 func restore(data:Variant) -> void:
 	total=0
 	count=0
 	pending=false
-	if data is Array and data.size()==3:
-		count=clampi(int(data[1]),0,19)
+	bonus=0
+	if data is Array and data.size()>=3:
+		if data.size()>3:bonus=clampi(int(data[3]),0,15)
+		count=clampi(int(data[1]),0,45)
 		total=clampi(int(data[0]),0,100*count)
 		pending=bool(data[2])
 
@@ -36,9 +40,16 @@ func rate(item:Dictionary,limit:int,contacted:bool,person:int) -> void:
 	total+=value
 	count+=1
 
+# Un ticket urgente o alto que nadie atendió.
+func miss(item:Dictionary,person:int) -> void:
+	item.rating=0
+	item.person=person
+	item.contacted=false
+	count+=1
+
 func score(mistakes:int) -> int:
 	var survey_loss:=roundi((100.0-float(total)/count)/4.0) if count>0 else 0
-	return maxi(0,100-5*mistakes-survey_loss)
+	return clampi(100-5*mistakes-survey_loss+bonus,0,100)
 
 func increase(points:int) -> int:
 	if points>=95:return 75000
@@ -105,6 +116,7 @@ func meter(parent:Control,points:int) -> void:
 
 func rating_note(item:Dictionary,limit:int) -> String:
 	if not item.has("rating"):return ""
+	if item.get("missed",false):return t("Nadie lo atendió antes del cierre","Nobody handled it before closing")+"   ·   −5"
 	var reasons:=PackedStringArray()
 	if item.get("late",false):reasons.append(t("Fuera de plazo","Late resolution"))
 	elif item.duration>limit*0.75:reasons.append(t("Cerca del límite","Close to deadline"))
@@ -122,26 +134,37 @@ func render(game) -> void:
 	var sum:=0
 	var known:=0
 	var on_time:=0
+	var solved:=0
 	for key in game.queue:
 		var item:Dictionary=game.shift.record(key)
-		if item.duration>=0:
+		if not item.get("missed",false):solved+=1
+		if item.duration>=0 and not item.get("missed",false):
 			known+=1
 			duration+=int(item.duration)
 			if not item.get("late",false):on_time+=1
 		if item.has("rating"):
 			rated+=1
 			sum+=int(item.rating)
-	# Con un caso reabierto son cuatro filas: se juntan para que quepa todo.
-	list.add_theme_constant_override("separation",4 if game.total()>3 else 8)
+	list.add_theme_constant_override("separation",6)
 	var metrics:=band(list)
-	metric(metrics,t("Resueltos","Resolved"),"%d / %d"%[game.closed,game.total()],UI.MINT)
+	metric(metrics,t("Resueltos","Resolved"),"%d / %d"%[solved,game.total()+game.routine.later.size()],UI.MINT)
 	metric(metrics,t("Dentro de plazo","On time"),"%d / %d"%[on_time,known] if known else "—",UI.MINT)
 	metric(metrics,t("Tiempo medio","Avg. resolution"),game.shift.stamp(float(duration)/known) if known else "—",UI.WHITE)
+	metric(metrics,t("Tareas sin apuro","No-rush tasks"),"%d / %d"%[game.routine.done(),game.routine.tasks.size()],UI.SKY)
 	metric(metrics,t("Satisfacción","Satisfaction"),"%d%%"%roundi(float(sum)/rated) if rated else "—",GOLD)
+	# Con cinco o más filas la lista se desplaza y los totales siguen a la vista.
+	var scroll:=ScrollContainer.new()
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y=292
+	list.add_child(scroll)
+	var rows:=VBoxContainer.new()
+	rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation",4)
+	scroll.add_child(rows)
 	for key in game.queue:
 		var item:Dictionary=game.shift.record(key)
 		var ticket:Array=game.Tickets.CASES[key]
-		var row:=band(list)
+		var row:=band(rows)
 		var details:=VBoxContainer.new()
 		details.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		details.add_theme_constant_override("separation",0)
@@ -155,7 +178,7 @@ func render(game) -> void:
 		text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		text.clip_text=true
 		text.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		var reason:=rating_note(item,game.shift.LIMITS[int(item.priority)])
+		var reason:=rating_note(item,game.shift.allowed(key))
 		if not reason.is_empty():line(details,reason,15,UI.MINT if int(item.rating)>=100 else GOLD)
 		var timing:String=game.shift.timing(key) if item.duration>=0 else t("Sin registro","No record")
 		UI.chip(row,timing,RED if item.get("late",false) else UI.MINT,15)
@@ -163,6 +186,10 @@ func render(game) -> void:
 			var mark:=UI.text(row,"%d%%"%int(item.rating),22,UI.MINT if int(item.rating)>=90 else (GOLD if int(item.rating)>=60 else RED),"bold")
 			mark.custom_minimum_size.x=64
 			mark.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	if not game.routine.later.is_empty():
+		var names:=PackedStringArray()
+		for entry in game.routine.later:names.append("#%03d %s"%[entry[0]+1,game.title(game.Tickets.CASES[entry[0]][0])])
+		line(list,t("Para mañana, con más prioridad: ","For tomorrow, with higher priority: ")+", ".join(names),15,GOLD)
 	var points:=score(game.mistakes)
 	var offers:=0
 	for i in game.FIRMS.size():

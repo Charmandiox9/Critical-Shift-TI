@@ -11,9 +11,9 @@ const Icon=preload("res://scripts/icono_3d.gd")
 const TOOLS = ["mouse","teclado","destornillador","cable","probador","usb","manual"]
 const START = [1,1,2,2,3,4,5]
 const BAG=3
-const TEST_SECONDS=30
-const PATCH_SECONDS=10
-const FETCH_SECONDS=10
+const TEST_MINUTES=30
+const PATCH_MINUTES=10
+const FETCH_MINUTES=10
 const RETURN_CHANCE=0.6
 const PENALTY=" −5"
 const Tickets = preload("res://scripts/misiones.gd")
@@ -35,6 +35,11 @@ enum Step { CONTACT, TEST, FIX }
 var phase := Step.CONTACT
 var remote := false
 var destination := 0
+# Casilla donde está lo que sigue. Si queda en otro piso, la marca (origin) apunta al ascensor.
+var goal := Vector2i(-1,-1)
+var _storey := -1
+var curtain := ColorRect.new()
+var routine_label := Label.new()
 var reporter := 1
 const RemoteDesk = preload("res://scripts/remoto.gd")
 var desk := RemoteDesk.new()
@@ -103,6 +108,7 @@ var note_seconds:=0.0
 var reviewing := false
 var jobs:=preload("res://scripts/ofertas.gd").new()
 var performance:=preload("res://scripts/informe.gd").new()
+var routine:=preload("res://scripts/jornada.gd").new()
 var hud := Label.new()
 var symptom_label:=Label.new()
 var card:=PanelContainer.new()
@@ -122,7 +128,7 @@ func tx(es:String,en:String) -> String:
  return en if P.values.en else es
 
 func total() -> int:
- return 3 if queue.is_empty() else queue.size()
+ return 5 if queue.is_empty() else queue.size()
 
 # Quien trabaja en la sala. Si no hay nadie, atiende la persona de la sala 1, abierta desde el día 1.
 func requester(key:int) -> int:
@@ -151,7 +157,8 @@ func restore_state(state:Variant) -> void:
    cycle=int(state[5])
    reviewing=bool(state[6])
    performance.restore(state[19] if state.size()>19 else null)
-   var all:int=maxi(3,state[8].size()) if state.size()>8 and state[8] is Array else 3
+   routine.restore(state[22] if state.size()>22 else null)
+   var all:int=state[8].size() if state.size()>8 and state[8] is Array and not state[8].is_empty() else 3
    performance.pending=reviewing and closed==all and performance.pending
    jobs.letters.clear()
    if reviewing and day==5 and closed==all:
@@ -165,19 +172,20 @@ func restore_state(state:Variant) -> void:
     var sorted:=stored.filter(func(n):return int(n/5)==slot)
     sorted.sort()
     var extra:=stored.filter(func(n):return int(n/5)!=slot)
-    if (extra.is_empty() or (extra.size()==1 and day>1 and int(extra[0]/5)==slot-1)) and sorted in Tickets.PICKS[company*5+day-1]:queue=stored
+    # Desde que llegan cinco al día están todos; las partidas anteriores traían tres.
+    if extra.all(func(n):return n>=company*25 and n<slot*5) and (sorted==range(slot*5,slot*5+5) or sorted in Tickets.PICKS[slot]):queue=stored
    if state.size()>9 and not P.has_mute:
     P.values.mute=bool(state[9])
     P.audio()
    muted=P.values.mute
-   acknowledged=int(state[17])&15 if state.size()>17 else 0
+   acknowledged=int(state[17])&4095 if state.size()>17 else 0
    shift.restore(queue,closed,state[18] if state.size()>18 else null)
    reset_inquiry()
    if state.size()>=16 and closed<total() and not queue.is_empty():
     var key:int=int(state[11])
     if key==queue[closed]:
      var is_remote:=RemoteDesk.CASES.has(key)
-     var options:Array=RemoteDesk.CASES[key] if is_remote else Guide.CAUSES[key]
+     var options:=options_of(key)
      if int(state[12]) in options and int(state[13]) in options:
       incident=key
       cause=int(state[12])
@@ -191,6 +199,12 @@ func restore_state(state:Variant) -> void:
        if not desk.logs_seen:
         phase=Step.CONTACT
         tested.clear()
+
+func options_of(key:int) -> Array:
+ return RemoteDesk.CASES[key] if RemoteDesk.CASES.has(key) else Guide.CAUSES[key]
+
+func cause_name(key:int) -> String:
+ return P.row(RemoteDesk.DATA[key] if remote else Guide.EVIDENCE[key])[0]
 
 func restore_bag(stored:Variant) -> void:
  bag.clear()
@@ -206,6 +220,7 @@ func restore_bag(stored:Variant) -> void:
  if selected not in bag:selected=bag[0]
 
 func _ready() -> void:
+ routine.setup(self)
  if not P.fresh:load_shift()
  P.fresh=false
  music.ambience=sound
@@ -277,12 +292,17 @@ func _ready() -> void:
  exits.add_theme_constant_override("separation",10)
  stack.add_child(exits)
  prompt.text_submitted.connect(submit)
+ # Entre piso y piso la pantalla se abre desde negro, como las puertas del ascensor.
+ layer.add_child(curtain)
+ curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ curtain.color=Color("080b16")
+ curtain.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ curtain.hide()
  layer.add_child(pc_button)
  UI.button(pc_button,false,UI.Glyph.MONITOR)
- pc_button.position=Vector2(566,512)
  pc_button.add_theme_font_size_override("font_size",15)
  pc_button.custom_minimum_size=Vector2(148,38)
- pc_button.pressed.connect(use_pc)
+ pc_button.pressed.connect(func():use_at_hand())
  pc_button.hide()
  layer.add_child(desktop)
  desktop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -299,8 +319,8 @@ func _ready() -> void:
  mini.size=Vector2(206,128)
  layer.add_child(big_map)
  big_map.setup(self,true)
- big_map.position=Vector2(110,60)
- big_map.size=Vector2(1060,600)
+ big_map.position=Vector2(40,30)
+ big_map.size=Vector2(1200,660)
  big_map.hide()
  build()
  music.cue("inicio")
@@ -317,14 +337,16 @@ func _build_card() -> void:
  card.add_child(column)
  var top:=HBoxContainer.new()
  column.add_child(top)
- for part in [[status,14,UI.SOFT],[hud,18,UI.WHITE],[symptom_label,15,UI.SOFT]]:
+ for part in [[status,14,UI.SOFT],[hud,18,UI.WHITE],[symptom_label,15,UI.SOFT],[routine_label,14,UI.SKY]]:
   part[0].add_theme_font_size_override("font_size",part[1])
   part[0].add_theme_color_override("font_color",part[2])
  status.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  top.add_child(status)
  top.add_child(deadline_label)
- for label in [hud,symptom_label]:
-  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ routine_label.clip_text=true
+ routine_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ for label in [hud,symptom_label,routine_label]:
+  if label!=routine_label:label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   column.add_child(label)
  hud.add_theme_font_override("font",UI.font("bold"))
  for label in [deadline_label,clock]:
@@ -405,7 +427,7 @@ func window_body(layer:CanvasLayer,shade:ColorRect) -> VBoxContainer:
  return body
 
 func snapshot() -> Array:
- return [day,company,salary,mistakes,closed,cycle,reviewing,selected,queue.duplicate(),muted,phase,incident,cause,guess,questions,tested.duplicate(),desk.logs_seen,acknowledged,shift.snapshot(),performance.snapshot(),jobs.letters.duplicate(true),bag.duplicate()]
+ return [day,company,salary,mistakes,closed,cycle,reviewing,selected,queue.duplicate(),muted,phase,incident,cause,guess,questions,tested.duplicate(),desk.logs_seen,acknowledged,shift.snapshot(),performance.snapshot(),jobs.letters.duplicate(true),bag.duplicate(),routine.snapshot()]
 
 func save() -> void:
  var f := FileAccess.open(SAVE,FileAccess.WRITE)
@@ -430,24 +452,35 @@ func build() -> void:
  fault=NOWHERE
  last_area=-1
  plan=Plan.new(company,day)
+ _storey=-1
  music.atmosphere(company)
  if queue.is_empty():
   acknowledged=0
   queue=Tickets.roll(company,day)
-  if not rebound.is_empty():queue.push_front(rebound[0])
+  # Abren la jornada: primero lo que volvió a fallar y después lo que quedó pendiente ayer.
+  queue=rebound.map(func(entry):return entry[0])+routine.later.map(func(entry):return entry[0])+queue
   shift.begin(queue,closed)
-  if not rebound.is_empty():
+  for entry in rebound:
    # Conserva la causa: lo que Alex averiguó ayer sigue sirviendo.
-   var again:=shift.record(rebound[0])
+   var again:=shift.record(entry[0])
+   again.priority=0
    again.returned=true
-   again.data=[Step.CONTACT,rebound[0],rebound[1],rebound[2],0,[],false]
-   rebound=[]
+   again.data=[Step.CONTACT,entry[0],entry[1],entry[2],0,[],false]
+  for entry in routine.later:
+   var held:=shift.record(entry[0])
+   held.priority=1
+   held.carried=true
+   held.data=entry[1]
+  rebound=[]
+  routine.later=[]
+  routine.begin_day()
   notice.hide()
   save()
  elif queue.any(func(key):return not shift.cases.has(str(key))):
   shift.begin(queue,closed,true)
  var f:Dictionary=FIRMS[company]
  world.build(plan)
+ world.set_hour(shift.hours())
  update_job()
  if closed==0 and shift.elapsed==0 and ticket_id>=0:notify_ticket(ticket_id,tx("Volvió la falla de ayer","Yesterday's issue is back") if shift.record(ticket_id).get("returned",false) else tx("Nuevo ticket","New ticket"))
 
@@ -456,7 +489,7 @@ func select_tool(i:int) -> void:
  if i not in bag:
   # Fuera de TI un compañero la trae: cuesta plazo en lugar de una vuelta.
   var away:bool=world.room()!=0
-  if away:advance_shift(FETCH_SECONDS)
+  if away:advance_shift(FETCH_MINUTES)
   if bag.size()<BAG:
    bag.append(i)
    note.text=tx("Guardaste %s en la mochila.","Packed: %s.")%tool_name(i)
@@ -464,8 +497,9 @@ func select_tool(i:int) -> void:
    var slot:=maxi(0,bag.find(selected))
    note.text=tx("Dejaste %s y guardaste %s.","Left %s, packed %s.")%[tool_name(bag[slot]),tool_name(i)]
    bag[slot]=i
-  if away:note.text=tx("Te trajeron %s  ·  %d s","Delivered: %s  ·  %d s")%[tool_name(i),FETCH_SECONDS]
+  if away:note.text=tx("Te trajeron %s  ·  %d min","Delivered: %s  ·  %d min")%[tool_name(i),FETCH_MINUTES]
  selected=i
+ routine.showing=false
  music.cue("kit")
  update_kit()
  save()
@@ -475,8 +509,9 @@ func tool_name(i:int) -> String:
 
 func update_kit() -> void:
  bag_label.text=tx("En la mano: %s   ·   Mochila %d/%d","In hand: %s   ·   Backpack %d/%d")%[tool_name(selected),bag.size(),BAG]
- if world.room()!=0:bag_label.text+=tx("  ·  pedir %d s","  ·  fetch %d s")%FETCH_SECONDS
- if world.has_method("hold"):world.hold(selected)
+ if world.room()!=0:bag_label.text+=tx("  ·  pedir %d min","  ·  fetch %d min")%FETCH_MINUTES
+ if routine.cup:bag_label.text+=tx("  ·  café para llevar","  ·  coffee to go")
+ if world.has_method("hold"):world.hold(routine.CUP if routine.showing else selected)
  for i in TOOLS.size():
   var b:Button=kit_panel.get_child(i)
   b.disabled=not unlocked(i) or reviewing
@@ -487,7 +522,7 @@ func update_kit() -> void:
   number.add_theme_color_override("font_color",UI.MINT if selected==i else (UI.WHITE if i in bag else Color("a9b5ce")))
   b.visible=unlocked(i)
   icons[i].show_as(selected==i)
-  b.tooltip_text=tool_name(i)+"  ·  "+P.key(8+i) if i in bag or not unlocked(i) else tool_name(i)+tx(" · en Soporte TI o pídela por %d s"," · in IT Support, or get it delivered for %d s")%FETCH_SECONDS
+  b.tooltip_text=tool_name(i)+"  ·  "+P.key(8+i) if i in bag or not unlocked(i) else tool_name(i)+tx(" · en Soporte TI o pídela por %d min"," · in IT Support, or get it delivered in %d min")%FETCH_MINUTES
 
 # Mochila, mano y avisos van al centro, abajo.
 func center_hud() -> void:
@@ -506,7 +541,7 @@ func update_job() -> void:
  command=-1
  tool=0
  symptom=""
- origin=plan.center(0)
+ goal=plan.center(0)
  if waiting():
   stage_text="Waiting for requests · Alex’s PC" if P.values.en else "En espera de solicitudes · PC de Alex"
  elif closed<total():
@@ -532,7 +567,7 @@ func update_job() -> void:
     var pool:Array=Guide.CAUSES[incident].duplicate()
     cause=pool.pick_random()
     pool.erase(cause)
-    guess=pool.pick_random() if randf()<[0.35,0.45,0.55,0.60][company] else cause
+    guess=pool.pick_random() if routine.trust_of(reporter)<routine.FRIEND and randf()<[0.35,0.45,0.55,0.60][company] else cause
     save()
    command=cause if cause>=0 else -1
    tool=maxi(0,-cause-1)
@@ -549,19 +584,39 @@ func update_job() -> void:
 func point_to_step() -> void:
  destination=0 if remote or ticket_id<0 else mission
  if closed==total():
-  origin=plan.center(0)
+  goal=plan.center(0)
  elif waiting():
-  origin=plan.desk()
+  goal=plan.desk()
  elif remote:
-  origin=plan.desk()
+  goal=plan.desk()
   stage_text=P.t("Remoto · PC de Alex → ")+title(mission)
  elif phase==Step.CONTACT:
-  origin=plan.center(mission)
+  goal=plan.center(mission)
   stage_text=P.t("Habla con ")+Guide.NAMES[reporter]+P.t(" en ")+title(mission)
  else:
-  origin=fault
+  goal=fault
   stage_text=(P.t("Diagnostica en ")+title(mission)) if phase==Step.TEST else title(mission)+" · "+conclusion
+ steer()
+
+# Piso donde está Alex, desde 0.
+func level() -> int:
+ return plan.level(Vector2i(world.where().round()))
+
+# La marca apunta a lo que sigue o, si está en otro piso, al ascensor.
+func steer() -> void:
+ _storey=level()
+ var there:int=plan.level(goal)
+ origin=goal if _storey<0 or there==_storey else plan.lift(_storey)
  world.point_to(origin,P.key(5))
+
+func doors() -> void:
+ if not P.values.motion:return
+ curtain.show()
+ curtain.modulate.a=1.0
+ var tween:=curtain.create_tween()
+ tween.tween_interval(0.25)
+ tween.tween_property(curtain,"modulate:a",0.0,0.45)
+ tween.tween_callback(curtain.hide)
 
 func pending_count() -> int:
  var count:=0
@@ -582,7 +637,7 @@ func change_ticket(index:int) -> void:
  if not desktop.visible or index<=closed or index>=queue.size() or not shift.arrived(queue[index]):return
  var old:int=queue[closed]
  var target:int=queue[index]
- shift.record(old).data=[phase,incident,cause,guess,questions,tested.duplicate(),desk.logs_seen]
+ put_aside()
  # The prefix of the queue is the closed history. Keep mail flags with their ticket.
  if bool(acknowledged & (1<<closed))!=bool(acknowledged & (1<<index)):
   acknowledged^=(1<<closed)|(1<<index)
@@ -595,6 +650,10 @@ func change_ticket(index:int) -> void:
  save()
  desktop.enter(self)
  desktop.ticket_view(closed)
+
+# Guarda lo averiguado del caso activo en su ticket.
+func put_aside() -> void:
+ shift.record(queue[closed]).data=[phase,incident,cause,guess,questions,tested.duplicate(),desk.logs_seen]
 
 func resume_inquiry(key:int) -> void:
  var data:Array=shift.record(key).data
@@ -616,17 +675,26 @@ func notify_ticket(key:int,message:String) -> void:
  notice_seconds=5.0
  music.cue("aviso",-5)
 
+func announce(title_text:String,detail:String,color:Color) -> void:
+ notice.text=title_text+"\n"+detail
+ notice.add_theme_color_override("font_color",color)
+ notice.show()
+ notice_seconds=6.0
+ music.cue("aviso",-5)
+
 func advance_shift(delta:float) -> void:
- if reviewing or closed>=queue.size():return
+ if reviewing:return
  var before:=shift.elapsed
  var idle:=waiting()
- shift.elapsed+=delta
+ # El edificio cierra a las 23:00.
+ shift.elapsed=minf(shift.elapsed+delta,900.0)
  if int(before)==int(shift.elapsed):return
+ if int(before/5)!=int(shift.elapsed/5):world.set_hour(shift.hours())
  var changed:=false
  for i in range(closed,queue.size()):
   var key:int=queue[i]
   var item:=shift.record(key)
-  var deadline:float=item.at+shift.LIMITS[int(item.priority)]
+  var deadline:=shift.due(key)
   if before<item.at and shift.elapsed>=item.at:
    changed=true
    notify_ticket(key,"New ticket" if P.values.en else "Nuevo ticket")
@@ -634,7 +702,10 @@ func advance_shift(delta:float) -> void:
    changed=true
    notify_ticket(key,"Overdue" if P.values.en else "Plazo vencido")
   elif before<deadline-30 and shift.elapsed>=deadline-30:
-   notify_ticket(key,"30 seconds left" if P.values.en else "Quedan 30 segundos")
+   notify_ticket(key,"30 minutes left" if P.values.en else "Quedan 30 minutos")
+ if before<shift.DAY and shift.elapsed>=shift.DAY:
+  announce(tx("18:00   ·   Terminó tu horario","18:00   ·   Your shift is over"),tx("Cierra la jornada en Soporte TI","Close the day in IT Support"),UI.GOLD)
+  changed=true
  if idle and not waiting():
   update_job()
   if desktop.visible:desktop.new_assignment()
@@ -647,8 +718,34 @@ func shift_status() -> String:
  var count:=pending_count()
  return "#%03d   ·   %s   %s   ·   %d %s"%[ticket_id+1,shift.priority(ticket_id),shift.timing(ticket_id),count,"open" if P.values.en else "abiertos" if count>1 else "abierto"]
 
+# Se puede cerrar con todo resuelto o desde las 18:00.
+func can_close() -> bool:
+ return closed==total() or shift.elapsed>=shift.DAY
+
+# Lo normal queda para mañana con su avance. Lo urgente y lo alto cuentan como sin atender.
+func leave_pending() -> void:
+ routine.later=[]
+ if closed>=queue.size():return
+ if incident==queue[closed]:put_aside()
+ for key in queue.slice(closed):
+  var item:=shift.record(key)
+  if int(item.priority)==2 and day<5:
+   routine.later.append([key,item.data])
+   queue.erase(key)
+   shift.cases.erase(str(key))
+  else:
+   item.errors=0
+   item.missed=true
+   shift.finish(key)
+   item.late=true
+   mistakes+=1
+   performance.miss(item,requester(key))
+ closed=queue.size()
+ reset_inquiry()
+
 func end_shift() -> void:
- if closed!=total() or reviewing:return
+ if not can_close() or reviewing:return
+ leave_pending()
  reviewing=true
  performance.pending=true
  if day==5:jobs.prepare(self)
@@ -669,7 +766,7 @@ func advance_report() -> void:
   rebound=[]
   for key in shift.cases:
    var item:Dictionary=shift.cases[key]
-   if item.get("patched",false) and item.get("back",false):rebound=[int(key),int(item.cause),int(item.guess)]
+   if item.get("patched",false) and item.get("back",false):rebound.append([int(key),int(item.cause),int(item.guess)])
   queue=[]
   reset_inquiry()
   day+=1
@@ -683,13 +780,21 @@ func near_pc() -> bool:
 func use_pc() -> void:
  if not reviewing and not terminal_open and near_pc():desktop.enter(self)
 
+# Ascensor, cafetera, tarea o compañero que esté al alcance.
+func use_at_hand() -> bool:
+ if reviewing or terminal_open:return false
+ var option:=routine.at_hand()
+ if option.is_empty():return false
+ option.go.call()
+ return true
+
+func at_goal() -> bool:
+ return origin==goal and world.reaches(goal) and world.room()==destination
+
 func interact() -> void:
  if reviewing or terminal_open or cooldown>0:return
- var at_target:bool=world.reaches(origin) and world.room()==destination
- if near_pc() and not at_target:
-  use_pc()
-  return
- if not at_target:
+ if not at_goal():
+  if use_at_hand():return
   note.text=stage_text+P.t(" · Acércate a la marca {5}.")
   return
  cooldown=0.4
@@ -747,6 +852,8 @@ func accept(i:int) -> void:
  terminal_open=false
  jobs.letters.clear()
  performance.restore(null)
+ routine.later=[]
+ rebound=[]
  queue=[]
  company=i
  cycle+=1
@@ -767,6 +874,7 @@ func occupied() -> bool:
 func open_map() -> void:
  if terminal_open or reviewing or desktop.visible:return
  terminal_open=true
+ pc_button.hide()
  world.pose("reposo")
  big_map.show()
  music.cue("abrir",-6)
@@ -835,6 +943,7 @@ func _physics_process(delta:float) -> void:
   alternate=not alternate
   music.cue("paso" if alternate else "pisada",-7)
   foot_timer=0.21 if P.held(4) else 0.34
+ if level()!=_storey:steer()
  world.refresh()
  refresh_hud()
 
@@ -847,25 +956,32 @@ func show_deadline(label:Label) -> void:
  UI.tint(label,shift.color(ticket_id) if ticket_id>=0 else UI.MINT)
 
 func refresh_hud() -> void:
- status.text=tx("Día %d/5   ·   %d/%d resueltos","Day %d/5   ·   %d/%d solved")%[day,closed,total()]
+ status.text=tx("%s   ·   Día %d/5   ·   %d/%d resueltos","%s   ·   Day %d/5   ·   %d/%d solved")%[shift.hour(shift.elapsed),day,closed,total()]
  var open:=pending_count()
  if open>1:status.text+=tx("   ·   %d abiertos","   ·   %d open")%open
  symptom_label.text=symptom
  symptom_label.visible=closed<total() and not symptom.is_empty()
- if closed<total():hud.text=stage_text if symptom.is_empty() else "%s   ·   %d m"%[stage_text,world.meters(origin)]
+ if closed<total():hud.text=stage_text if symptom.is_empty() else "%s   ·   %s"%[stage_text,"%d m"%world.meters(goal) if origin==goal else routine.floor_name(plan.level(goal))]
  else:hud.text=P.t("Vuelve a TI y pulsa {5} para cerrar la jornada.")
+ routine_label.text=routine.summary()
+ routine_label.visible=not routine_label.text.is_empty()
  show_deadline(deadline_label)
  card.reset_size()
  center_hud()
- pc_button.visible=not reviewing and near_pc()
+ var option:={} if reviewing else routine.at_hand()
+ pc_button.visible=not option.is_empty() and not terminal_open
  if pc_button.visible:
-  var shortcut:=P.key(5)+"  ·  " if remote or waiting() or not world.reaches(origin) else ""
-  pc_button.text=shortcut+("Alex’s PC" if P.values.en else "PC de Alex")
+  var busy:=at_goal() and not (remote or waiting())
+  var words:String=("" if busy else P.key(5)+"  ·  ")+option.label
+  if pc_button.text!=words:
+   pc_button.text=words
+   pc_button.reset_size()
+  pc_button.position=Vector2(roundf(get_viewport().get_visible_rect().size.x/2-pc_button.size.x/2),512)
 
 func missing_tool() -> void:
  panel([["good",P.t("Diagnóstico confirmado · ")+conclusion],["text",tx("Nada de lo que llevas sirve para esta reparación. Pide la herramienta correcta; reemplaza a la que tienes en la mano si la mochila está llena.","Nothing in your backpack fits this repair. Ask for the right tool; it replaces the one in your hand if the backpack is full.")]])
  for i in TOOLS.size():
-  if unlocked(i) and i not in bag:terminal_button(tx("Pedir %s","Ask for: %s")%tool_name(i),fetch.bind(i),"tool","%d s"%FETCH_SECONDS)
+  if unlocked(i) and i not in bag:terminal_button(tx("Pedir %s","Ask for: %s")%tool_name(i),fetch.bind(i),"tool","%d min"%FETCH_MINUTES)
  patch_button()
  terminal_button(P.t("Volver"),close_terminal,"back")
 
@@ -878,11 +994,11 @@ func can_patch() -> bool:
  return not shift.cases.values().any(func(item):return item.get("patched",false))
 
 func patch_button() -> void:
- if can_patch():terminal_button(tx("Arreglo provisional","Temporary fix"),patch,"patch",tx("%d s · puede volver","%d s · may return")%PATCH_SECONDS)
+ if can_patch():terminal_button(tx("Arreglo provisional","Temporary fix"),patch,"patch",tx("%d min · puede volver","%d min · may return")%PATCH_MINUTES)
 
 func patch() -> void:
  if not can_patch():return
- advance_shift(PATCH_SECONDS)
+ advance_shift(PATCH_MINUTES)
  var item:=shift.record(ticket_id)
  item.patched=true
  item.back=randf()<RETURN_CHANCE
@@ -910,7 +1026,7 @@ func finish_case(result:String) -> void:
   result+=(" · Late −5" if P.values.en else " · Fuera de plazo −5")
  var item:=shift.record(ticket_id)
  var contacted:=bool(acknowledged & (1<<closed)) or questions in [3,5,6,7]
- performance.rate(item,shift.LIMITS[int(item.priority)],contacted,reporter)
+ performance.rate(item,shift.allowed(ticket_id),contacted,reporter)
  notice.hide()
  closed+=1
  reset_inquiry()
@@ -946,6 +1062,7 @@ func panel(blocks:Array) -> void:
  show_deadline(clock)
  var opening:=not terminal.visible
  terminal_open=true
+ pc_button.hide()
  studying=true
  prompt.hide()
  say(blocks)
@@ -954,6 +1071,16 @@ func panel(blocks:Array) -> void:
  Blocks.clear(actions)
  Blocks.clear(exits)
  actions.columns=1
+
+# Diálogo que no es de un ticket: una persona (id) o un objeto hecho por maker.
+func scene(who:String,where_text:String,maker:Callable,grow:=1.0,id:=-1) -> void:
+ music.cue("abrir",-6)
+ panel([])
+ if id>=0:avatar.person(id)
+ else:avatar.thing(maker,grow)
+ caption.text=who
+ place.text=where_text
+ Blocks.clear(progress)
 
 func open_terminal(study:bool) -> void:
  music.cue("abrir" if study else "terminal")
@@ -1017,6 +1144,7 @@ func close_terminal() -> void:
  var leaving_mail:=desktop.visible and reviewing and day==5 and not performance.pending
  if desktop.visible:desktop.leave()
  desk.typing=false
+ if terminal.visible:world.attend(-1)
  terminal.hide()
  big_map.hide()
  terminal_open=false
@@ -1098,7 +1226,7 @@ func inspect(message:String="") -> void:
  var options:Array=Guide.CAUSES[incident].duplicate()
  options.sort()
  for key in options:
-  if key not in tested:terminal_button(P.row(Guide.EVIDENCE[key])[1],diagnose.bind(key),"test","%d s"%TEST_SECONDS)
+  if key not in tested:terminal_button(P.row(Guide.EVIDENCE[key])[1],diagnose.bind(key),"test","%d min"%routine.test_minutes())
  terminal_button(P.t("Elegir diagnóstico"),hypotheses,"go")
  patch_button()
  terminal_button(P.t("Volver"),close_terminal,"back")
@@ -1106,7 +1234,7 @@ func inspect(message:String="") -> void:
 func diagnose(choice:int) -> void:
  if phase!=Step.TEST or choice not in Guide.CAUSES[incident] or choice in tested:return
  tested.append(choice)
- advance_shift(TEST_SECONDS)
+ advance_shift(routine.test_minutes())
  music.cue("medidor")
  save()
  inspect()
@@ -1151,5 +1279,6 @@ func refresh_options(relabel:=true) -> void:
  if not relabel:return
  build()
  world.return_to(here)
+ steer()
  refresh_hud()
  if reviewing:review()

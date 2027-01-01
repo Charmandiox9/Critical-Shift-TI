@@ -65,6 +65,7 @@ func person(id:int) -> void:
 	_dress()
 	_person.heading=0.3
 	_person.rotation.y=0.3
+	_camera.position=Vector3(0,0.9,1.5)
 
 # Cambia el material de la oficina por el que admite fondo transparente.
 func _dress() -> void:
@@ -87,6 +88,22 @@ func body(id:int,action:="reposo") -> void:
 	_person.act(action)
 	# Sin animación ambiental queda quieta en su pose de reposo.
 	if not P.values.motion:_person.process_mode=Node.PROCESS_MODE_DISABLED
+
+# Un objeto en lugar de una persona. maker devuelve el modelo y grow lo lleva al tamaño del cuadro.
+func thing(maker:Callable,grow:float) -> void:
+	if P.values.view==0:
+		machine()
+		return
+	_flat.hide()
+	_stage.show()
+	if _person!=null:_person.queue_free()
+	_id=-1
+	_camera.position=Vector3(0,0.74,2.0)
+	_person=maker.call()
+	_room.add_child(_person)
+	_person.scale=Vector3.ONE*grow
+	_person.rotation.y=0.35
+	_person.position.y=0.74-(0.45 if grow<1.0 else 0.0)
 
 func machine() -> void:
 	_flat.texture=UI.BOOT

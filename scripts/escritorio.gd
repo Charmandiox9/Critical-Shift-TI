@@ -112,7 +112,7 @@ func update_clock() -> void:
  ticker.text=pc.shift_status()
  ticker.visible=ticker.text!=""
  UI.tint(ticker,pc.shift.color(pc.ticket_id) if pc.ticket_id>=0 else UI.MINT)
- clock_label.text=t("Día ","Day ")+str(pc.day)+"   ·   %d/%d "%[pc.closed,pc.total()]+t("resueltos","solved")+"   ·   "+pc.shift.stamp(floor(pc.shift.elapsed))
+ clock_label.text=t("Día ","Day ")+str(pc.day)+"   ·   %d/%d "%[pc.closed,pc.total()]+t("resueltos","solved")+"   ·   "+pc.shift.hour(pc.shift.elapsed)
 
 func new_assignment() -> void:
  for app in ["chat","logs","console","guide"]:
@@ -329,7 +329,7 @@ func command_input() -> void:
  editor.text_submitted.connect(run_command)
  editor.grab_focus()
  editor.caret_column=draft.length()
- action(t("Ejecutar","Run"),submit,"test","%d s"%pc.TEST_SECONDS)
+ action(t("Ejecutar","Run"),submit,"test","%d min"%pc.routine.test_minutes())
 
 func set_draft(value:String) -> void:
  draft=value
@@ -353,6 +353,7 @@ func ticket_marks(i:int) -> Array:
  var key:int=pc.queue[i]
  var marks:=[[t("Remoto","Remote"),UI.SKY] if key in pc.Guide.REMOTE else [t("Presencial","On site"),UI.SOFT]]
  if pc.shift.record(key).get("returned",false):marks.append([t("Reabierto","Reopened"),UI.RED])
+ if pc.shift.record(key).get("carried",false):marks.append([t("De ayer","From yesterday"),UI.GOLD])
  return marks
 
 # Título del ticket con sus etiquetas. La primera es el reloj y se actualiza sola.
@@ -395,13 +396,14 @@ func ticket_view(i:int) -> void:
    action(t("Cerrar jornada","End shift"),end_shift,"go")
   else:
    action(t("Continuar el ticket activo","Continue active ticket"),continue_case,"go")
+  if not pc.reviewing and pc.closed<pc.total() and pc.can_close():
+   action(t("Cerrar la jornada con %d pendientes","End shift with %d pending")%(pc.total()-pc.closed),confirm_close,"patch")
   return
  ticket_head(i)
  var entry:Dictionary=pc.shift.record(pc.queue[i])
- var limit:int=pc.shift.LIMITS[int(entry.priority)]
  show_blocks([["text",P.t(pc.Tickets.CASES[pc.queue[i]][3])],
-  ["fact",t("Llegada","Received"),pc.shift.stamp(entry.at),UI.SKY],
-  ["fact",t("Límite","Due"),pc.shift.stamp(entry.at+limit)+t("   Fuera de plazo resta 5 puntos","   A late fix costs 5 points"),UI.GOLD]])
+  ["fact",t("Llegada","Received"),pc.shift.hour(entry.at),UI.SKY],
+  ["fact",t("Límite","Due"),pc.shift.hour(pc.shift.due(pc.queue[i]))+t("   Fuera de plazo resta 5 puntos","   A late fix costs 5 points"),UI.GOLD]])
  if i==pc.closed:
   show_blocks([["soft",pc.stage_text+".  "+progress_text()]])
   action(t("Continuar","Continue"),continue_case,"go")
@@ -411,8 +413,23 @@ func ticket_view(i:int) -> void:
  action(t("Ver correo","View email"),mail_view.bind(i),"back")
  action(t("Todos los tickets","All tickets"),ticket_view.bind(-1),"back")
 
+func confirm_close() -> void:
+ render("tickets")
+ label(content,t("¿Cerrar la jornada?","End the shift?"),19)
+ var tomorrow:=0
+ var lost:=0
+ for key in pc.queue.slice(pc.closed):
+  if int(pc.shift.record(key).priority)==2 and pc.day<5:tomorrow+=1
+  else:lost+=1
+ var blocks:=[]
+ if tomorrow>0:blocks.append(["text",t("Quedan para mañana, sin perder puntos: %d.","Moved to tomorrow, at no cost: %d.")%tomorrow])
+ if lost>0:blocks.append(["bad",t("Sin atender, −5 puntos cada uno: %d.","Unattended, −5 points each: %d.")%lost])
+ show_blocks(blocks)
+ action(t("Cerrar la jornada","End shift"),end_shift,"go")
+ action(t("Seguir trabajando","Keep working"),ticket_view.bind(-1),"back")
+
 func end_shift() -> void:
- if pc.closed!=pc.total():return
+ if not pc.can_close():return
  pc.close_terminal()
  pc.end_shift()
 
@@ -454,7 +471,9 @@ func mail_view(i:int) -> void:
   return
  if i==-2:
   label(content,t("Plan de hoy","Today's plan"),19)
-  body_text(t("Alex, hoy llegarán %d solicitudes. Elige el orden según la urgencia. Cada cierre fuera de plazo resta 5 puntos.\n\n• Cada prueba gasta %d segundos y cada hipótesis equivocada resta 5 puntos. Si las pistas son claras, puedes diagnosticar sin probar.\n• En la mochila caben %d herramientas. Cámbialas gratis en Soporte TI o pide una desde cualquier sala por %d segundos.\n• Una vez por jornada, hasta el día 4, puedes dejar un arreglo provisional. Es rápido, pero baja la satisfacción y el caso suele volver al día siguiente como urgente.\n\n","Alex, %d requests will arrive today. Choose their order by urgency. Each late resolution costs 5 points.\n\n• Each test takes %d seconds and each wrong theory costs 5 points. If the clues are clear, you can diagnose without testing.\n• Your backpack holds %d tools. Swap them for free in IT Support, or have one delivered anywhere for %d seconds.\n• Once per shift, up to day 4, you can apply a temporary fix. It is quick, but it lowers satisfaction and the issue often returns the next day as urgent.\n\n")%[pc.total(),pc.TEST_SECONDS,pc.BAG,pc.FETCH_SECONDS]+P.t(pc.FIRMS[pc.company].help))
+  body_text(t("Alex, hoy tienes %d solicitudes entre las 8:00 y las 18:00. Elige el orden según la urgencia. Cada cierre fuera de plazo resta 5 puntos.\n\n• Desde las 18:00 puedes cerrar la jornada. Lo normal queda para mañana; lo urgente y lo alto sin atender restan 5 puntos.\n• Cada prueba gasta %d minutos y cada hipótesis equivocada resta 5 puntos. Si las pistas son claras, puedes diagnosticar sin probar.\n• En la mochila caben %d herramientas. Cámbialas gratis en Soporte TI o pide una desde cualquier sala por %d minutos.\n• Una vez por jornada, hasta el día 4, puedes dejar un arreglo provisional. Es rápido, pero baja la satisfacción y el caso suele volver al día siguiente como urgente.\n\n","Alex, you have %d requests between 8:00 and 18:00 today. Choose their order by urgency. Each late resolution costs 5 points.\n\n• From 18:00 you can end the shift. Normal tickets move to tomorrow; unattended urgent and high ones cost 5 points.\n• Each test takes %d minutes and each wrong theory costs 5 points. If the clues are clear, you can diagnose without testing.\n• Your backpack holds %d tools. Swap them for free in IT Support, or have one delivered anywhere in %d minutes.\n• Once per shift, up to day 4, you can apply a temporary fix. It is quick, but it lowers satisfaction and the issue often returns the next day as urgent.\n\n")%[pc.total(),pc.TEST_MINUTES,pc.BAG,pc.FETCH_MINUTES]+P.t(pc.FIRMS[pc.company].help))
+  show_blocks([["title",t("Tareas sin apuro: +1 punto cada una","No-rush tasks: +1 point each")]])
+  for task in pc.routine.tasks:show_blocks([["good" if task[2] else "soft",pc.routine.name_of(task)+"   ·   "+pc.routine.floor_name(pc.plan.level(pc.routine.cell_of(task)))]])
  else:
   var key:int=pc.queue[i]
   var room:int=pc.Tickets.CASES[key][0]

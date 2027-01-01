@@ -5,7 +5,7 @@ const TEAL=Color("2f9fa6")
 const GREY=Color("8e9ab5")
 # Cómo descansa cada una en la mano derecha en primera persona: [lugar, giro].
 const GRIP=[[Vector3(0,0.035,-0.05),Vector3(0.25,0.15,0)],[Vector3(-0.1,0.05,-0.07),Vector3(0.75,0.25,0.1)],[Vector3(0,0.02,-0.06),Vector3(-0.95,0.15,0)],
-	[Vector3(-0.01,0.05,-0.08),Vector3(0.35,0.3,0.1)],[Vector3(-0.01,0.08,-0.05),Vector3(-0.25,0.2,0)],[Vector3(0,0.05,-0.09),Vector3(0.5,0.35,0)],[Vector3(-0.05,0.08,-0.07),Vector3(1.0,0.2,0.05)]]
+	[Vector3(-0.01,0.05,-0.08),Vector3(0.35,0.3,0.1)],[Vector3(-0.01,0.08,-0.05),Vector3(-0.25,0.2,0)],[Vector3(0,0.05,-0.09),Vector3(0.5,0.35,0)],[Vector3(-0.05,0.08,-0.07),Vector3(1.0,0.2,0.05)],[Vector3(0,0.085,-0.05),Vector3(-0.1,0.2,0)]]
 
 static func tool(i:int,held:=false) -> Node3D:
 	var key:="herramienta %d %s"%[i,held]
@@ -13,8 +13,15 @@ static func tool(i:int,held:=false) -> Node3D:
 
 static func cup_of_water() -> Node3D:
 	return once("vaso",func(root):
-		box(root,Vector3(0.07,0.1,0.07),Vector3(0,0.02,0),PAPER)
-		box(root,Vector3(0.055,0.005,0.055),Vector3(0,0.071,0),Color("7cc4ea")),true)
+		tube(root,0.028,0.036,0.1,Vector3(0,0.02,0),PAPER)
+		tube(root,0.032,0.032,0.004,Vector3(0,0.07,0),Color("7cc4ea")),true)
+
+static func coffee_cup(root:Node3D) -> void:
+	tube(root,0.03,0.041,0.11,Vector3.ZERO,PAPER)
+	tube(root,0.037,0.04,0.045,Vector3(0,0.002,0),Color("a8633a"))
+	tube(root,0.043,0.043,0.012,Vector3(0,0.06,0),INK)
+	tube(root,0.034,0.039,0.012,Vector3(0,0.071,0),INK)
+	box(root,Vector3(0.012,0.004,0.006),Vector3(0,0.079,-0.024),PAPER)
 
 static func _make(root:Node3D,i:int) -> void:
 	match i:
@@ -25,15 +32,15 @@ static func _make(root:Node3D,i:int) -> void:
 		4:tester(root)
 		5:stick(root)
 		6:book(root)
+		7:coffee_cup(root)
 
 static func mouse(root:Node3D) -> void:
-	box(root,Vector3(0.07,0.022,0.115),Vector3(0,0.011,0),PAPER)
-	box(root,Vector3(0.062,0.016,0.095),Vector3(0,0.028,0.004),PAPER)
-	box(root,Vector3(0.046,0.01,0.06),Vector3(0,0.04,0.012),CREAM)
-	box(root,Vector3(0.003,0.005,0.045),Vector3(0,0.036,-0.03),INK)
-	box(root,Vector3(0.012,0.018,0.022),Vector3(0,0.036,-0.03),INK)
-	box(root,Vector3(0.072,0.006,0.117),Vector3(0,0.006,0),TEAL)
-	for k in 4:box(root,Vector3(0.008,0.008,0.03),Vector3(0.004*(k%2)-0.002,0.012,-0.07-k*0.026),INK).rotation.y=0.25*(1 if k%2 else -1)
+	round_box(root,Vector3(0.074,0.03,0.122),Vector3(0,0.01,0),TEAL,3.5)
+	round_box(root,Vector3(0.07,0.056,0.118),Vector3(0,0.018,0),PAPER,2.5)
+	# Separación de los botones y rueda.
+	box(root,Vector3(0.003,0.02,0.036),Vector3(0,0.034,-0.034),INK).rotation.x=-0.3
+	round_box(root,Vector3(0.011,0.022,0.026),Vector3(0,0.039,-0.03),INK)
+	for k in 5:round_box(root,Vector3(0.008,0.008,0.034),Vector3(0.004*(k%2)-0.002,0.012,-0.068-k*0.025),INK).rotation.y=0.22*(1 if k%2 else -1)
 
 static func board(root:Node3D) -> void:
 	box(root,Vector3(0.37,0.02,0.15),Vector3.ZERO,INK)

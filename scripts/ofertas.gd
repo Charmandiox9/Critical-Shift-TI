@@ -92,11 +92,13 @@ func open_letter(os,i:int) -> void:
 	var value:=salary(game,i)
 	var diff:=terms(game,i)-int(game.salary)
 	os.label(os.content,value+t(" al mes"," per month")+"   +"+game.performance.money(diff),24,UI.GOLD)
-	var workload:String=["5–7","9","13","15"][i]
+	var workload:String=["9","14","21","25"][i]
 	var rooms:=PackedStringArray()
-	for j in range(maxi(0,firm.rooms.size()-4),firm.rooms.size()):rooms.append(P.t(firm.rooms[j]))
+	# Las cuatro salas propias de la especialidad; las comunes van al final de la lista.
+	var own:=5 if i==0 else 8
+	for j in range(own,own+4):rooms.append(P.t(firm.rooms[j]))
 	os.show_blocks([["fact",t("Cargo","Position"),P.t(firm.role)+"   ·   "+P.t(firm.level),UI.MINT],
-		["fact",t("Trabajo","Workload"),t("5 jornadas, 15 casos, %s de consola. ","5 shifts, 15 tickets, %s console cases. ")%workload+P.t(firm.help),UI.SKY],
+		["fact",t("Trabajo","Workload"),t("5 jornadas, 25 casos, %s de consola. ","5 shifts, 25 tickets, %s console cases. ")%workload+P.t(firm.help),UI.SKY],
 		["fact",t("Áreas","Areas"),", ".join(rooms),UI.SKY]])
 	if entry.declined:
 		os.show_blocks([["bad",t("Rechazaste esta propuesta.","You declined this offer.")]])

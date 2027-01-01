@@ -9,8 +9,8 @@ const LAYER=8
 const SMALL=0.32
 const SKIN=Color("ffbd8c")
 const SHIRT=Color("268ea3")
-const RIGHT=Vector3(0.3,-0.27,-0.56)
-const LEFT=Vector3(-0.33,-0.31,-0.58)
+const RIGHT=Vector3(0.3,-0.285,-0.6)
+const LEFT=Vector3(-0.34,-0.35,-0.62)
 var _right:=Node3D.new()
 var _left:=Node3D.new()
 var _grip:=Node3D.new()
@@ -41,31 +41,56 @@ func _ready() -> void:
 	add_child(lamp)
 
 # El brazo viene desde abajo y atrás; los dedos apuntan a -Z.
+# La derecha va con la palma arriba y sostiene; la izquierda descansa con la palma abajo.
 func _arm(root:Node3D,side:int) -> void:
-	var skin:=func(size:Vector3,at:Vector3):return Props.box(root,size,at,SKIN)
-	var cloth:=Props.box(root,Vector3(0.115,0.105,0.34),Vector3(0.02*side,-0.055,0.25),SHIRT)
-	cloth.rotation=Vector3(-0.3,0.12*side,0)
-	var cuff:=Props.box(root,Vector3(0.125,0.115,0.035),Vector3(0.0,-0.005,0.095),SHIRT.darkened(0.25))
-	cuff.rotation=Vector3(-0.3,0.12*side,0)
-	# Reloj en la izquierda.
+	var sleeve:=Props.round_box(root,Vector3(0.1,0.094,0.4),Vector3(0.022*side,-0.062,0.27),SHIRT,3.0)
+	sleeve.rotation=Vector3(-0.28,0.1*side,0)
+	sleeve.set_meta("kind",0.5)
+	var cuff:=Props.round_box(root,Vector3(0.108,0.1,0.045),Vector3(0.005*side,-0.014,0.105),SHIRT.darkened(0.25),3.5)
+	cuff.rotation=Vector3(-0.28,0.1*side,0)
+	cuff.set_meta("kind",0.5)
+	_flesh(root,Vector3(0.062,0.05,0.13),Vector3(0,-0.002,0.05))
 	if side<0:
-		Props.box(root,Vector3(0.1,0.085,0.03),Vector3(0,0.002,0.062),Color("23243c"))
-		Props.box(root,Vector3(0.05,0.012,0.04),Vector3(0,0.046,0.062),Color("dfe5f0"))
-	skin.call(Vector3(0.088,0.07,0.06),Vector3(0,0,0.06))
-	skin.call(Vector3(0.1,0.045,0.1),Vector3(0,0,-0.01))
+		# Reloj.
+		Props.round_box(root,Vector3(0.07,0.058,0.026),Vector3(0,0,0.07),Color("23243c"),3.0)
+		Props.round_box(root,Vector3(0.042,0.014,0.042),Vector3(0,0.029,0.07),Color("dfe5f0"),3.0)
+		Props.round_box(root,Vector3(0.032,0.006,0.032),Vector3(0,0.036,0.07),Color("23243c"),2.5)
+	_flesh(root,Vector3(0.088,0.038,0.1),Vector3(0,0,-0.02),3.0)
+	_flesh(root,Vector3(0.05,0.036,0.07),Vector3(-0.026*side,-0.004 if side<0 else 0.004,0.0))
+	var curl:=0.42 if side>0 else -0.24
 	for k in 4:
-		var x:=-0.0375+k*0.025
-		var reach:float=[0.05,0.06,0.057,0.045][k if side>0 else 3-k]
-		# La derecha cierra los dedos sobre lo que lleva; la izquierda los deja sueltos.
-		var curl:=0.5 if side>0 else 0.28
-		var base:Node3D=skin.call(Vector3(0.022,0.026,reach),Vector3(x,0.0,-0.058-reach/2+0.008))
-		base.rotation.x=curl*0.35
-		var tip:Node3D=skin.call(Vector3(0.021,0.024,0.036),Vector3(x,0.012 if side>0 else -0.012,-0.058-reach))
-		tip.rotation.x=curl*(1.6 if side>0 else -1.0)
-		Props.box(root,Vector3(0.014,0.004,0.014),Vector3(x,0.0155 if side<0 else 0.03,-0.065-reach),SKIN.lerp(Color.WHITE,0.45)).rotation.x=tip.rotation.x
-	var thumb:Node3D=skin.call(Vector3(0.026,0.03,0.07),Vector3(-0.06*side,0.008,-0.02))
-	thumb.rotation=Vector3(0.1,0.45*side,0)
-	Props.bake(root,false,true)
+		var long:float=[0.9,1.08,1.0,0.8][k if side>0 else 3-k]
+		var joint:=Node3D.new()
+		joint.position=Vector3(-0.033+k*0.022,0,-0.062-0.006*(1.5-absf(k-1.5)))
+		joint.rotation=Vector3(curl*0.7,(1.5-k)*0.05,0)
+		root.add_child(joint)
+		for part in 3:
+			var reach:float=[0.04,0.03,0.025][part]*long
+			_flesh(joint,Vector3(0.021-part*0.0015,0.021-part*0.0015,reach+0.014),Vector3(0,0,-reach/2),2.6)
+			if part==2:
+				# Uña, por el dorso.
+				var nail:=Props.round_box(joint,Vector3(0.012,0.004,0.014),Vector3(0,0.0085 if side<0 else -0.0085,-reach*0.72),SKIN.lerp(Color.WHITE,0.4),3.0)
+				nail.set_meta("kind",0.875)
+				break
+			var next:=Node3D.new()
+			next.position.z=-reach
+			next.rotation.x=curl*(1.0+0.08*k)
+			joint.add_child(next)
+			joint=next
+	var thumb:=Node3D.new()
+	thumb.position=Vector3(-0.042*side,0.002,0.0)
+	thumb.rotation=Vector3(0.5 if side>0 else -0.12,0.62*side,0)
+	root.add_child(thumb)
+	_flesh(thumb,Vector3(0.027,0.026,0.056),Vector3(0,0,-0.02),2.6)
+	var tip:=Node3D.new()
+	tip.position.z=-0.042
+	tip.rotation=Vector3(0.3 if side>0 else -0.1,-0.35*side,0)
+	thumb.add_child(tip)
+	_flesh(tip,Vector3(0.023,0.022,0.042),Vector3(0,0,-0.014),2.6)
+	Props.bake(root,true,true)
+
+func _flesh(parent:Node3D,size:Vector3,at:Vector3,soft:=2.5) -> void:
+	Props.round_box(parent,size,at,SKIN,soft).set_meta("kind",0.875)
 
 func _layer(root:Node) -> void:
 	for mesh in root.find_children("*","MeshInstance3D",true,false):

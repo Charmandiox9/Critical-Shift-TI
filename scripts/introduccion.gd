@@ -6,10 +6,11 @@ const Career=preload("res://scripts/carrera.gd")
 const Portrait=preload("res://scripts/retrato.gd")
 const Plan=preload("res://scripts/plano.gd")
 const Shift=preload("res://scripts/turno.gd")
+const Routine=preload("res://scripts/jornada.gd")
 const BASE="res://assets/oficina/"
 const SOFT=Color("b4c4df")
 const GOLD=Color("ffd17b")
-const COUNT=6
+const COUNT=7
 
 static func t(es:String,en:String) -> String:
 	return en if P.values.en else es
@@ -37,7 +38,7 @@ static func content(index:int) -> Dictionary:
 		0:return {
 			"title":t("Eres Alex, de soporte TI","You are Alex from IT support"),
 			"steps":[
-				["icono_ticket",t("Recibe","Receive"),t("3 tickets por jornada","3 tickets per shift")],
+				["icono_ticket",t("Recibe","Receive"),t("5 tickets por jornada, de 8:00 a 18:00","5 tickets per shift, 8:00 to 18:00")],
 				["alex_ti:usar_sureste",t("Resuelve","Resolve"),t("En la oficina o desde tu PC","On site or from your PC")],
 				["icono_listo",t("Avanza","Move up"),t("Cada 5 días negocias tu contrato","Negotiate your contract every 5 days")]],
 			"notes":[t("Empiezas en Nexo Norte. Con buen puntaje recibes ofertas de tres empresas más, con mejor sueldo y casos más difíciles.","You start at Nexo Norte. A good score brings offers from three more companies, with better pay and harder cases.")]}
@@ -59,7 +60,7 @@ static func content(index:int) -> Dictionary:
 		3:return {
 			"title":t("¿Pruebas o te arriesgas?","Test it or risk it?"),
 			"steps":[
-				["icono_probador",t("Probar","Test"),t("Gasta %d s del plazo y da una respuesta segura"%Career.TEST_SECONDS,"Takes %d s and gives a sure answer"%Career.TEST_SECONDS)],
+				["icono_probador",t("Probar","Test"),t("Gasta %d min del plazo y da una respuesta segura"%Career.TEST_MINUTES,"Takes %d min and gives a sure answer"%Career.TEST_MINUTES)],
 				["icono_listo",t("Diagnosticar ya","Diagnose now"),t("No gasta tiempo. Si fallas, pierdes 5 puntos","Takes no time. If wrong, you lose 5 points")]],
 			"notes":[t("Si la pista es clara, arriésgate. Si dos causas encajan, prueba.","If the clue is clear, take the risk. If two causes fit, run a test."),
 				t("%s abre tus notas y %s el manual."%[P.key(7),P.key(6)],"%s opens your notes and %s the handbook."%[P.key(7),P.key(6)])]}
@@ -67,16 +68,24 @@ static func content(index:int) -> Dictionary:
 			"title":t("Mochila y arreglo provisional","Backpack and temporary fix"),
 			"steps":[
 				["icono_mochila",t("%d herramientas"%Career.BAG,"%d tools"%Career.BAG),t("Elige con %s a %s. En Soporte TI el cambio es gratis"%[P.key(8),P.key(14)],"Choose with %s to %s. Swapping is free in IT Support"%[P.key(8),P.key(14)])],
-				["omar_operaciones:caminar_sureste",t("Te la traen","Delivery"),t("Desde otra sala, pedir una cuesta %d s"%Career.FETCH_SECONDS,"From another room, asking for one takes %d s"%Career.FETCH_SECONDS)],
-				["icono_destornillador",t("Provisional","Temporary"),t("Cierra un caso en %d s, una vez al día"%Career.PATCH_SECONDS,"Closes a case in %d s, once a day"%Career.PATCH_SECONDS)]],
+				["omar_operaciones:caminar_sureste",t("Te la traen","Delivery"),t("Desde otra sala, pedir una cuesta %d min"%Career.FETCH_MINUTES,"From another room, asking for one takes %d min"%Career.FETCH_MINUTES)],
+				["icono_destornillador",t("Provisional","Temporary"),t("Cierra un caso en %d min, una vez al día"%Career.PATCH_MINUTES,"Closes a case in %d min, once a day"%Career.PATCH_MINUTES)]],
 			"notes":[t("El arreglo provisional sirve cuando se te acaba el plazo. Baja la satisfacción y %d de cada 10 vuelven al día siguiente como urgentes."%roundi(Career.RETURN_CHANCE*10),"A temporary fix helps when time runs out. It lowers satisfaction, and %d in 10 come back the next day as urgent."%roundi(Career.RETURN_CHANCE*10))]}
+		5:return {
+			"title":t("El edificio y el tiempo libre","The building and spare time"),
+			"steps":[
+				["puerta",t("Ascensor","Elevator"),t("Une los pisos. Si tu destino está en otro, la marca te lleva a él","Links the floors. If your goal is on another one, the marker leads to it")],
+				["cafe",t("Café","Coffee"),t("Con uno, las pruebas tardan %d min por dos horas"%Routine.TEST_AWAKE,"After one, tests take %d min for two hours"%Routine.TEST_AWAKE)],
+				["eva_gerencia:reposo_suroeste",t("Compañeros","Coworkers"),t("Conversa o regálales un café: con confianza, ayudan en tus casos","Chat or bring them coffee: once they trust you, they help with cases")]],
+			"notes":[t("Cada día hay %d tareas sin apuro repartidas por el edificio. Dan un punto cada una y el mapa las muestra en celeste."%Routine.PER_DAY,"Each day there are %d no-rush tasks around the building. They give one point each and show in light blue on the map."%Routine.PER_DAY),
+				t("Desde las 18:00 puedes cerrar la jornada en el PC de Alex. Lo normal queda para mañana.","From 18:00 you can end the shift at Alex's PC. Normal tickets move to tomorrow.")]}
 		_:return {
 			"title":t("Plazos y puntaje","Deadlines and score"),
 			"steps":[
-				["icono_aviso",t("Urgente","Urgent"),t("%d minutos"%int(Shift.LIMITS[0]/60),"%d minutes"%int(Shift.LIMITS[0]/60))],
-				["icono_ticket",t("Alta","High"),t("%d minutos"%int(Shift.LIMITS[1]/60),"%d minutes"%int(Shift.LIMITS[1]/60))],
-				["icono_listo",t("Normal","Normal"),t("%d minutos"%int(Shift.LIMITS[2]/60),"%d minutes"%int(Shift.LIMITS[2]/60))]],
-			"notes":[t("El reloj corre mientras investigas. En el PC de Alex puedes cambiar de ticket sin perder tus pistas.","The clock runs while you investigate. At Alex's PC you can switch tickets without losing your clues."),
+				["icono_aviso",t("Urgente","Urgent"),t("%d horas"%int(Shift.LIMITS[0]/60),"%d hours"%int(Shift.LIMITS[0]/60))],
+				["icono_ticket",t("Alta","High"),t("%d horas"%int(Shift.LIMITS[1]/60),"%d hours"%int(Shift.LIMITS[1]/60))],
+				["icono_listo",t("Normal","Normal"),t("%d horas"%int(Shift.LIMITS[2]/60),"%d hours"%int(Shift.LIMITS[2]/60))]],
+			"notes":[t("Un segundo real es un minuto en la oficina. En el PC de Alex puedes cambiar de ticket sin perder tus pistas.","One real second is one office minute. At Alex's PC you can switch tickets without losing your clues."),
 				t("Empiezas cada ciclo con 100 puntos. Cada error o atraso resta 5. Haz dos preguntas por caso para cuidar la satisfacción.","Each cycle starts at 100 points. Every mistake or late ticket costs 5. Ask two questions per case to keep users happy.")]}
 
 static func stage(page:VBoxContainer,steps:Array) -> void:

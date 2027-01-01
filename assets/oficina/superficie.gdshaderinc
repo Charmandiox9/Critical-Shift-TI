@@ -73,7 +73,10 @@ void fragment() {
 	vec2 px = fwidth(p);
 	float w = max(px.x, px.y);
 	// Cada plano recibe otra parte del ruido: dos cajones juntos no salen iguales.
+	// En un cuerpo redondo la profundidad cambia de a poco y se notaría el salto.
+#ifndef PERSONA
 	p += floor(depth * 8.0) * vec2(3.7, 1.9);
+#endif
 	int kind = int(round(COLOR.a * 8.0));
 	int grain_axis = kind - 1;
 	int along = grain_axis == axis ? 2 : ((axis == 0 && grain_axis == 2) || (axis != 0 && grain_axis == 0) ? 0 : 1);

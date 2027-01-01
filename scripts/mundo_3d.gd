@@ -11,6 +11,7 @@ const Mirror=preload("res://scripts/espejo.gd")
 const Decorado=preload("res://scripts/decorado.gd")
 const Life=preload("res://scripts/vida.gd")
 const Tools=preload("res://scripts/herramientas_3d.gd")
+const Extra=preload("res://scripts/muebles_extra.gd")
 const TINTS=["93a9c4","e6b07c","cfdbe2","64749a","e4dfd2","93c4b0","cbd8dc","d99a70"]
 # Una casilla son 32 px en horizontal con la cámara a 45°: a esta escala el pixel art calza exacto.
 const PIXEL=1.0/45.2548
@@ -37,9 +38,13 @@ var _walls:Array[Node3D]=[]
 var _guest:Node3D
 var _guest_home:=Vector3.ZERO
 var _life:=Life.new()
+var _sun:=DirectionalLight3D.new()
 var _holding:=-1
 # Lo que ocupa el piso, en metros: por ahí no caminan las personas.
 var blocks:Array[Rect2]=[]
+# Un nodo por piso: solo se ve el de Alex.
+var _levels:Array[Node3D]=[]
+var _shown:=-1
 
 func _ready() -> void:
 	_light()
@@ -75,7 +80,7 @@ func _light() -> void:
 	_finish(env)
 	world.environment=env
 	add_child(world)
-	var sun:=DirectionalLight3D.new()
+	var sun:=_sun
 	sun.rotation_degrees=Vector3(-52,-28,0)
 	sun.light_color=Color("ffe3bd")
 	sun.light_energy=0.95
@@ -142,8 +147,12 @@ func build(new_plan) -> void:
 	_add_floor()
 	for piece in plan.pieces():_add_piece(piece[0],piece[1],piece[2])
 	for room in plan.firm().rooms.size():
-		if plan.is_open(room):_decorate(room)
+		if plan.is_open(room):_furnish(Decorado.of(plan,room))
 		if plan.staff(room)>0 and plan.is_open(room):_add_person(plan.staff(room),plan.staff_cell(room))
+	for person in plan.extras():_add_person(person[0],person[2])
+	for level in plan.levels():
+		_furnish(Decorado.halls(plan,level))
+		_add_lift(level)
 	# Lámpara cálida sobre Soporte TI.
 	var lamp:=OmniLight3D.new()
 	lamp.position=_point(plan.center(0))+Vector3(0,3.2,0)
@@ -151,7 +160,56 @@ func build(new_plan) -> void:
 	lamp.light_energy=0.55
 	lamp.omni_range=6.5
 	_props.add_child(lamp)
+	_split_levels()
 	put_player(plan.center(0))
+
+# Reparte lo construido en un nodo por piso. Las personas quedan aparte: un ticket puede llevarlas a otro piso.
+func _split_levels() -> void:
+	_levels.clear()
+	_shown=-1
+	for level in plan.levels():
+		var node:=Node3D.new()
+		node.visible=false
+		_levels.append(node)
+	var people:=_people.values()
+	var step:float=plan.span()+plan.GAP
+	for child in _props.get_children():
+		if child in people:continue
+		var level:int=child.get_meta("level",clampi(roundi((child.position.x-plan.span()/2.0)/step),0,plan.levels()-1))
+		_props.remove_child(child)
+		_levels[level].add_child(child)
+	for node in _levels:_props.add_child(node)
+
+func _show_level() -> void:
+	var level:int=plan.level(_cell(_player.position))
+	if level>=0 and level!=_shown:
+		_shown=level
+		for i in _levels.size():_levels[i].visible=i==level
+	for holder in _people.values():
+		holder.visible=_in_sight(holder)
+		holder.process_mode=Node.PROCESS_MODE_INHERIT if plan.level(_cell(holder.position))==_shown else Node.PROCESS_MODE_DISABLED
+
+func _in_sight(holder:Node3D) -> bool:
+	return plan.level(_cell(holder.position))==_shown
+
+# El ascensor ocupa el centro de la fachada norte en todos los pisos.
+func _add_lift(level:int) -> void:
+	var tall:=_lift_height()
+	var body:=StaticBody3D.new()
+	_props.add_child(body)
+	body.position=_point(plan.lift(level))+Vector3(-0.5,0,-0.5)
+	body.add_child(Props.once("ascensor %d %d %s"%[level,plan.levels(),tall],Extra.elevator.bind(tall,level,plan.levels())))
+	_hit(body,Vector3(2.0,tall,0.3))
+	_block(body.position,Vector2(2.0,0.3))
+
+func _lift_height() -> float:
+	return 1.75
+
+# La hora del día cambia la luz: 8 es la entrada y 18 la salida.
+func set_hour(hour:float) -> void:
+	var warm:=smoothstep(15.0,18.5,hour)+0.4*(1.0-smoothstep(8.0,10.0,hour))
+	_sun.light_color=Color("ffe9cb").lerp(Color("ffb27c"),minf(warm,1.0))
+	_sun.rotation_degrees=Vector3(-52,lerpf(-8,-48,clampf((hour-8)/10.0,0,1)),0)
 
 func set_zoom(value:float) -> void:
 	_camera.size=720.0/value*PIXEL
@@ -174,6 +232,28 @@ func room() -> int:
 
 func reaches(c:Vector2i) -> bool:
 	return _player.position.distance_to(_point(c))<=REACH
+
+# Si Alex puede usar algo que no es su destino: el ascensor, la cafetera o una tarea.
+func near(c:Vector2i) -> bool:
+	return _player.position.distance_to(_point(c))<=REACH
+
+# Compañero con quien se puede conversar, o -1. Quien espera a Alex por un ticket no cuenta.
+func neighbor() -> int:
+	var best:=-1
+	var far:=1.7
+	for id in _people:
+		var gap:float=_people[id].position.distance_to(_player.position)
+		if _people[id]!=_guest and gap<far and _faces(_people[id].position):
+			best=id
+			far=gap
+	return best
+
+func _faces(_at:Vector3) -> bool:
+	return true
+
+# La persona deja lo que hacía y atiende a Alex; con -1 todos siguen en lo suyo.
+func attend(id:int,gesture:="hablar") -> void:
+	_life.attend(id,gesture)
 
 func meters(c:Vector2i) -> int:
 	return int(_player.position.distance_to(_point(c)))
@@ -312,6 +392,7 @@ func _cell(at:Vector3) -> Vector2i:
 # La cámara alcanza a Alex con suavidad; sin delta salta directo.
 func _follow(delta:=0.0) -> void:
 	_look=_player.position if delta<=0.0 else _look.lerp(_player.position,1.0-exp(-9.0*delta))
+	_show_level()
 	_camera.position=_look+Vector3(0,0.45,0)+_camera.basis.z*50.0
 
 func _hit(body:PhysicsBody3D,area:Vector3) -> void:
@@ -321,9 +402,9 @@ func _hit(body:PhysicsBody3D,area:Vector3) -> void:
 	shape.position.y=area.y/2
 	body.add_child(shape)
 
-# Muebles y adornos propios de cada tipo de sala.
-func _decorate(room:int,solid:=true) -> void:
-	for piece in Decorado.of(plan,room):
+# Muebles y adornos de una sala o de un pasillo, según decorado.gd.
+func _furnish(pieces:Array,solid:=true) -> void:
+	for piece in pieces:
 		var kind:String=piece[0]
 		var model:=Props.make(kind)
 		var at:=Vector3(piece[1].x,_hang_height(kind),piece[1].y)
@@ -354,7 +435,7 @@ func _hang_height(kind:String) -> float:
 func _block(at:Vector3,size:Vector2) -> void:
 	blocks.append(Rect2(Vector2(at.x,at.z)-size/2,size))
 
-# Herramienta que Alex lleva en la mano.
+# Herramienta que Alex lleva en la mano; la 7 es un vaso de café.
 func hold(i:int) -> void:
 	if i==_holding:return
 	_holding=i
@@ -378,7 +459,7 @@ func _add_floor() -> void:
 		for y in area.y:
 			var c:=Vector2i(x,y)
 			if plan.zone(c)<0:continue
-			var kind:int=_floor_kind(c)
+			var kind:=Vector2i(_floor_kind(c),plan.level(c))
 			if not groups.has(kind):groups[kind]=[]
 			groups[kind].append(c)
 	var slab:=BoxMesh.new()
@@ -392,9 +473,10 @@ func _add_floor() -> void:
 			many.set_instance_transform(i,Transform3D(Basis.IDENTITY,_point(groups[kind][i])-Vector3(0,0.15,0)))
 		var material:=ShaderMaterial.new()
 		material.shader=Floor
-		material.set_shader_parameter("kind",kind)
-		material.set_shader_parameter("tint",Color(TINTS[kind]))
+		material.set_shader_parameter("kind",kind.x)
+		material.set_shader_parameter("tint",Color(TINTS[kind.x]))
 		var node:=MultiMeshInstance3D.new()
+		node.set_meta("level",kind.y)
 		node.multimesh=many
 		node.material_override=material
 		node.layers=Mirror.FLOOR_LAYER
@@ -442,6 +524,7 @@ func _person(holder:Node3D,id:int) -> Persona:
 	var person:=Persona.new()
 	person.name="Persona"
 	person.setup(id)
-	person.scale=Vector3.ONE*0.98
+	# Algo más grande que los muebles: desde arriba se reconoce a cada quien.
+	person.scale=Vector3.ONE*1.3
 	holder.add_child(person)
 	return person

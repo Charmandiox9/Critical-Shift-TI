@@ -25,7 +25,7 @@ const FRAME=Color("39415c")
 const FEET={"nexo_mesa":Vector2(1.3,0.7),"soporte":Vector2(1.3,0.7),"nexo_jardin":Vector2(1.3,0.7),
 	"nexo_biblio":Vector2(1.1,0.45),"nexo_butaca":Vector2(0.95,0.9),"nexo_cafe":Vector2(1.25,0.65),
 	"nexo_copias":Vector2(0.95,0.75),"nexo_recepcion":Vector2(1.5,0.85),"nexo_turnos":Vector2(0.6,0.5),
-	"cajas":Vector2(1.05,0.75),"gerencia":Vector2(1.5,0.8),"reunion":Vector2(1.5,1.3),
+	"cafe":Vector2(1.42,0.72),"sofa":Vector2(1.6,0.78),"planta":Vector2(0.5,0.5),"cajas":Vector2(1.05,0.75),"gerencia":Vector2(1.5,0.8),"reunion":Vector2(1.5,1.3),
 	"ruta_palet":Vector2(1.3,1.15),"ruta_cinta":Vector2(1.6,0.85),"ruta_estante":Vector2(1.3,0.65),
 	"ruta_carro":Vector2(1.25,0.7),"ruta_bascula":Vector2(0.95,0.95),"ruta_control":Vector2(1.4,0.75),
 	"ruta_barrera":Vector2(1.5,0.35),"ruta_mapa":Vector2(1.3,0.3),"banco":Vector2(1.45,0.75),
@@ -65,6 +65,79 @@ static func box(parent:Node3D,size:Vector3,at:Vector3,color:Color,rough:=0.85) -
 	var node:=MeshInstance3D.new()
 	node.mesh=_boxes[size]
 	node.material_override=paint(color,rough)
+	node.position=at
+	parent.add_child(node)
+	return node
+
+# Cuerpo redondeado dentro de una caja de ese tamaño. soft 2 es un huevo; 4 ya parece una caja de cantos blandos.
+static func round_box(parent:Node3D,size:Vector3,at:Vector3,color:Color,soft:=2.5) -> MeshInstance3D:
+	var key:="redondo%.1f"%soft
+	if not _boxes.has(key):_boxes[key]=_egg(2.0/soft)
+	var node:=MeshInstance3D.new()
+	node.mesh=_boxes[key]
+	node.material_override=paint(color)
+	node.scale=size
+	node.position=at
+	parent.add_child(node)
+	return node
+
+static func _egg(power:float) -> ArrayMesh:
+	const AROUND=16
+	const UP=10
+	var bend:=func(v:float,e:float):return signf(v)*pow(absf(v),e)
+	var points:=PackedVector3Array()
+	var normals:=PackedVector3Array()
+	var order:=PackedInt32Array()
+	for r in UP+1:
+		var v:=-PI/2+PI*r/UP
+		for k in AROUND+1:
+			var u:=TAU*k/AROUND
+			points.append(Vector3(bend.call(cos(v),power)*bend.call(sin(u),power),bend.call(sin(v),power),bend.call(cos(v),power)*bend.call(cos(u),power))*0.5)
+			var out:=Vector3(bend.call(cos(v),2-power)*bend.call(sin(u),2-power),bend.call(sin(v),2-power),bend.call(cos(v),2-power)*bend.call(cos(u),2-power))
+			normals.append(out.normalized() if r not in [0,UP] else Vector3(0,signf(v),0))
+			if r==UP or k==AROUND:continue
+			var i:=r*(AROUND+1)+k
+			order.append_array([i,i+AROUND+1,i+1,i+1,i+AROUND+1,i+AROUND+2])
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=points
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_INDEX]=order
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
+
+# Cilindro o cono de eje vertical.
+static func tube(parent:Node3D,low:float,high:float,tall:float,at:Vector3,color:Color,rough:=0.85) -> MeshInstance3D:
+	var key:=[low,high,tall]
+	if not _boxes.has(key):
+		var mesh:=CylinderMesh.new()
+		mesh.bottom_radius=low
+		mesh.top_radius=high
+		mesh.height=tall
+		mesh.radial_segments=16
+		mesh.rings=1
+		_boxes[key]=mesh
+	var node:=MeshInstance3D.new()
+	node.mesh=_boxes[key]
+	node.material_override=paint(color,rough)
+	node.position=at
+	parent.add_child(node)
+	return node
+
+# Anillo acostado: se gira para armazones y asas.
+static func ring(parent:Node3D,inner:float,outer:float,at:Vector3,color:Color) -> MeshInstance3D:
+	var key:=["anillo",inner,outer]
+	if not _boxes.has(key):
+		var mesh:=TorusMesh.new()
+		mesh.inner_radius=inner
+		mesh.outer_radius=outer
+		mesh.rings=20
+		mesh.ring_segments=8
+		_boxes[key]=mesh
+	var node:=MeshInstance3D.new()
+	node.mesh=_boxes[key]
+	node.material_override=paint(color)
 	node.position=at
 	parent.add_child(node)
 	return node
@@ -125,7 +198,7 @@ static func _shape(root:Node3D,asset:String) -> void:
 		"ventana_der":wall(root,true,true)
 		_:
 			# Se cargan aquí porque esos guiones heredan de este.
-			if not ["decor","ruta","prisma","nodo"].any(func(firm):return load("res://scripts/muebles_%s.gd"%firm).build(root,asset)):block(root,asset)
+			if not ["decor","extra","ruta","prisma","nodo"].any(func(firm):return load("res://scripts/muebles_%s.gd"%firm).build(root,asset)):block(root,asset)
 
 # Une las cajas opacas en una sola malla con el color en los vértices: se dibujan de una vez.
 # Las luces se unen por color; vidrios y pantallas quedan aparte. Con deep incluye los grupos internos.

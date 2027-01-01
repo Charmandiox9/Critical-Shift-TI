@@ -23,7 +23,7 @@ static func build(root:Node3D,asset:String) -> bool:
 	return true
 
 # Aro hecho con tramos rectos, de cara a +Z.
-static func ring(root:Node3D,at:Vector3,radius:float,thick:float,deep:float,color:Color,glow:=false,sides:=12) -> void:
+static func halo(root:Node3D,at:Vector3,radius:float,thick:float,deep:float,color:Color,glow:=false,sides:=12) -> void:
 	var group:=Node3D.new()
 	group.position=at
 	root.add_child(group)
@@ -134,10 +134,10 @@ static func speaker(root:Node3D) -> void:
 	# Parlante grande y agudo, con sus aros encendidos.
 	disc(root,Vector3(0,0.42,0.32),0.2,0.015,Color("3f4262"))
 	disc(root,Vector3(0,0.42,0.33),0.07,0.03,NIGHT)
-	ring(root,Vector3(0,0.42,0.325),0.23,0.035,0.03,PINK,true)
+	halo(root,Vector3(0,0.42,0.325),0.23,0.035,0.03,PINK,true)
 	disc(root,Vector3(0,0.9,0.32),0.09,0.015,Color("3f4262"))
 	disc(root,Vector3(0,0.9,0.33),0.035,0.03,NIGHT)
-	ring(root,Vector3(0,0.9,0.325),0.11,0.028,0.03,PINK,true)
+	halo(root,Vector3(0,0.9,0.325),0.11,0.028,0.03,PINK,true)
 	for x in [-0.28,0.28]:
 		for y in [0.15,1.09]:box(root,Vector3(0.025,0.025,0.012),Vector3(x,y,0.318),METAL)
 	# Panel trasero con disipador, conectores y asas a los lados.

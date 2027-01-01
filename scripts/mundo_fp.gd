@@ -6,6 +6,9 @@ const TALL=2.7
 const ARM=1.9
 const AIM=0.82
 const TURN=0.0024
+# Metros entre un piso y otro, para saber a qué altura queda la calle.
+const STOREY=3.6
+const City=preload("res://scripts/ciudad.gd")
 var _yaw:=0.0
 var _pitch:=0.0
 var _looking:=false
@@ -14,12 +17,15 @@ var _cross:=Panel.new()
 var _prompt:=Label.new()
 const Hands=preload("res://scripts/manos.gd")
 var _hands:=Hands.new()
+var _city:=City.new()
+var _sky:=ShaderMaterial.new()
 
 func _ready() -> void:
 	super()
 	_camera.projection=Camera3D.PROJECTION_PERSPECTIVE
 	_camera.near=0.05
-	_camera.far=90
+	_camera.far=420
+	add_child(_city)
 	set_zoom(P.values.zoom)
 	# De Alex solo quedan la sombra y el reflejo: su cámara no ve la capa 3 y la del espejo sí.
 	for mesh in _alex.find_children("*","MeshInstance3D",true,false):mesh.layers=4
@@ -35,13 +41,10 @@ func _ready() -> void:
 func _light() -> void:
 	var world:=WorldEnvironment.new()
 	var env:=Environment.new()
-	var sky:=ProceduralSkyMaterial.new()
-	sky.sky_top_color=Color("5b8fd0")
-	sky.sky_horizon_color=Color("d5e4f0")
-	sky.ground_horizon_color=Color("b9c6d2")
-	sky.ground_bottom_color=Color("7d8b9c")
+	_sky.shader=preload("res://assets/oficina/cielo.gdshader")
 	env.sky=Sky.new()
-	env.sky.sky_material=sky
+	env.sky.sky_material=_sky
+	env.sky.radiance_size=Sky.RADIANCE_SIZE_64
 	env.background_mode=Environment.BG_SKY
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("e2e0e6")
@@ -50,14 +53,34 @@ func _light() -> void:
 	world.environment=env
 	add_child(world)
 	# El sol entra por las ventanas de la fachada; el techo tapa el resto.
-	var sun:=DirectionalLight3D.new()
+	var sun:=_sun
 	sun.rotation_degrees=Vector3(-38,-32,0)
 	sun.light_color=Color("ffe3bd")
 	sun.light_energy=1.1
 	sun.shadow_enabled=true
 	_soften(sun)
 	sun.directional_shadow_max_distance=35
+	# Las manos llevan su propia luz: junto a la ventana el sol las quemaba.
+	sun.light_cull_mask&=~Hands.LAYER
 	add_child(sun)
+	set_hour(9.0)
+
+# El sol sale por el este y se pone por el oeste; al final de la tarde se encienden las ventanas de la ciudad.
+func set_hour(hour:float) -> void:
+	var day:=clampf((hour-8.0)/10.0,0.0,1.0)
+	var warm:=clampf(smoothstep(15.0,18.3,hour)+0.45*(1.0-smoothstep(8.0,10.0,hour)),0.0,1.0)
+	var dusk:=smoothstep(16.5,18.8,hour)
+	_sun.rotation_degrees=Vector3(-16-30*sin(PI*day),lerpf(62,-74,day),0)
+	_sun.light_color=Color("fff0d8").lerp(Color("ffa869"),warm)
+	_sun.light_energy=lerpf(1.1,0.75,dusk)
+	var horizon:=Color("d3e3f0").lerp(Color("f4b585"),warm).lerp(Color("a5739a"),dusk*0.45)
+	_sky.set_shader_parameter("top",Color("4a86cf").lerp(Color("35417c"),dusk))
+	_sky.set_shader_parameter("horizon",horizon)
+	_sky.set_shader_parameter("cloud",Color("ffffff").lerp(Color("ffc7a2"),warm).lerp(Color("b98aa6"),dusk*0.5))
+	_sky.set_shader_parameter("sun_color",_sun.light_color)
+	_sky.set_shader_parameter("sun_dir",_sun.basis.z)
+	_sky.set_shader_parameter("drift",hour*0.35)
+	_city.light(dusk,horizon)
 
 # --- Mirar ---
 
@@ -119,10 +142,29 @@ func _follow(delta:=0.0) -> void:
 		_stride+=_speed.length()*delta
 		sway=sin(_stride*4.2)*0.022*minf(_speed.length()/WALK,1.0)
 	_camera.position=_look+Vector3(0,EYES+sway,0)
-	# A quien Alex atraviesa al caminar no se le ve por dentro.
-	for person in _people.values():
-		person.visible=Vector2(person.position.x-_player.position.x,person.position.z-_player.position.z).length()>0.5
+	_show_level()
 	_hands.follow(delta,_speed.length(),Vector2(_yaw,_pitch),_camera.fov,_alex.action)
+
+# A quien Alex atraviesa al caminar no se le ve por dentro.
+func _in_sight(holder:Node3D) -> bool:
+	return super(holder) and Vector2(holder.position.x-_player.position.x,holder.position.z-_player.position.z).length()>0.5
+
+func _show_level() -> void:
+	var before:=_shown
+	super()
+	if before==_shown:return
+	# La ciudad se mueve con el edificio: el piso de Alex siempre está en y=0.
+	var middle:Vector2=Vector2(plan.base(_shown))+Vector2.ONE*(plan.span()/2.0-0.5)
+	_city.position=Vector3(middle.x,-0.35-_shown*STOREY,middle.y)
+
+func near(c:Vector2i) -> bool:
+	return _close(c) and _aim(c)>0.6
+
+func _faces(at:Vector3) -> bool:
+	return look_dir().dot(Vector2(at.x-_player.position.x,at.z-_player.position.z).normalized())>0.8
+
+func _lift_height() -> float:
+	return TALL
 
 # Cuánto apunta la mirada a una casilla, sin contar la altura: 1 es de frente.
 func _aim(c:Vector2i) -> float:
@@ -151,7 +193,7 @@ func refresh() -> void:
 	_cross.position=view/2-_cross.size/2
 	_cross.add_theme_stylebox_override("panel",UI.solid(UI.MINT if ready else Color("ffffffb0"),5))
 	# En el PC ya aparece el botón «PC de Alex».
-	_prompt.visible=ready and _target!=plan.desk()
+	_prompt.visible=ready and _target!=plan.desk() and _target!=plan.lift(maxi(_shown,0))
 	if ready:
 		var talk:=_guest_at(_target)
 		_prompt.text=" %s  ·  %s "%[_marker.get_meta("key",""),("Talk" if talk else "Use") if P.values.en else ("Hablar" if talk else "Usar")]
@@ -214,13 +256,18 @@ func sees(at:Vector3,person:Node3D) -> bool:
 # --- Sede ---
 
 func build(new_plan) -> void:
+	if plan==null or plan.company!=new_plan.company:_city.setup(new_plan.company)
 	super(new_plan)
+	face(plan.desk())
+
+# Antes de repartir por pisos: techo, fachada y vidrios.
+func _split_levels() -> void:
 	_add_ceiling()
 	_add_edges()
 	for room in plan.firm().rooms.size():
 		if plan.is_open(room):_add_room(room)
 		else:_add_closed(room)
-	face(plan.desk())
+	super()
 
 func _add_piece(asset:String,c:Vector2i,is_wall:bool) -> void:
 	# Las salas cerradas las arman _add_edges y _add_closed.
@@ -262,7 +309,9 @@ func _add_edges() -> void:
 				var along_x:bool=step.x==0
 				var room:int=plan.zone(beyond)
 				if room<0:
-					_panel(at,along_x,"fachada")
+					# Ahí va el ascensor.
+					var gap_x:int=c.x-plan.lift(plan.level(c)).x
+					if not (step==Vector2i.UP and gap_x in [-1,0]):_panel(at,along_x,"fachada")
 					continue
 				var middle:Vector2i=plan.center(room)
 				var gap:Vector2i=beyond-middle
@@ -287,7 +336,7 @@ func _add_closed(room:int) -> void:
 		var model:=Props.make(piece[0])
 		model.position+=_point(piece[1])
 		_props.add_child(model)
-	_decorate(room,false)
+	_furnish(Decorado.of(plan,room),false)
 	var half:=int(plan.firm().size_cells/2)
 	var c:Vector2i=plan.center(room)
 	# Postes donde se juntan dos vidrios. La sala ocupa todo menos el pasillo que la rodea.
@@ -307,7 +356,7 @@ func _add_lamp(c:Vector2i,on:bool) -> void:
 	lamp.omni_attenuation=0.5
 	lamp.omni_range=6.5
 	# El reflejo del tubo revela el acabado de pisos y muebles.
-	lamp.light_specular=1.0 if on else 0.0
+	lamp.light_specular=0.4 if on else 0.0
 	lamp.light_size=0.3
 	# Bajo la lámpara las manos quedan a centímetros y se queman: llevan su propia luz.
 	lamp.light_cull_mask&=~Hands.LAYER
@@ -331,13 +380,22 @@ func _add_room(room:int) -> void:
 	_hang(Props.plate(title,accent),_point(c+Vector2i(0,1-half))+Vector3(-0.5,2.43,-0.07),Vector2i.UP)
 	_hang(Props.plate(title,accent),_point(c+Vector2i(1-half,0))+Vector3(-0.07,2.43,-0.5),Vector2i.LEFT)
 	_add_lamp(c,true)
+	for piece in Decorado.overhead(plan,room):
+		var model:=Props.make(piece[0])
+		model.position=Vector3(piece[1].x,TALL,piece[1].y)
+		model.rotation.y=piece[2]
+		_props.add_child(model)
 
 func _add_ceiling() -> void:
-	var cells:=[]
-	var area:Vector2i=plan.size()
-	for x in area.x:
-		for y in area.y:
-			if plan.zone(Vector2i(x,y))>=0:cells.append(Vector2i(x,y))
+	for level in plan.levels():
+		var cells:=[]
+		for x in plan.span():
+			for y in plan.span():
+				var c:Vector2i=plan.base(level)+Vector2i(x,y)
+				if plan.zone(c)>=0:cells.append(c)
+		_cover(cells,level)
+
+func _cover(cells:Array,level:int) -> void:
 	var many:=MultiMesh.new()
 	many.transform_format=MultiMesh.TRANSFORM_3D
 	many.mesh=BoxMesh.new()
@@ -351,13 +409,13 @@ func _add_ceiling() -> void:
 	var node:=MultiMeshInstance3D.new()
 	node.multimesh=many
 	node.material_override=material
+	node.set_meta("level",level)
 	_props.add_child(node)
 
-# A tamaño real y con la cabeza algo más chica que desde arriba.
+# A tamaño real.
 func _person(holder:Node3D,id:int) -> Persona:
 	var person:=super(holder,id)
-	person.scale=Vector3(1.5,1.72,1.5)
-	person.head.scale=Vector3(0.86,0.8,0.86)
+	person.scale=Vector3.ONE*1.68
 	if id>0:
 		var body:=StaticBody3D.new()
 		holder.add_child(body)

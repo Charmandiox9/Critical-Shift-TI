@@ -128,7 +128,7 @@ func dashboard() -> void:
  pc.terminal_button(P.t("Conversar con ")+person(),chat,"done" if pc.questions==7 else "ask")
  pc.terminal_button(P.t("Revisar registros"),logs,"done" if logs_seen else "")
  if logs_seen:
-  pc.terminal_button(P.t("Abrir consola"),console,"test","%d s"%pc.TEST_SECONDS)
+  pc.terminal_button(P.t("Abrir consola"),console,"test","%d min"%pc.routine.test_minutes())
   pc.terminal_button(P.t("Elegir diagnóstico"),hypotheses,"go")
  pc.patch_button()
  pc.terminal_button(P.t("Cerrar sesión"),pc.close_terminal,"back")
@@ -185,7 +185,7 @@ func logs() -> void:
  pc.save()
  panel([["soft",pc.tx("Compara la hora del fallo con los avisos.","Compare the time of the failure with the warnings.")]]+entries(),"logs")
  if pc.phase!=pc.Step.FIX:
-  pc.terminal_button(P.t("Abrir consola"),console,"test","%d s"%pc.TEST_SECONDS)
+  pc.terminal_button(P.t("Abrir consola"),console,"test","%d min"%pc.routine.test_minutes())
   pc.terminal_button(P.t("Elegir diagnóstico"),hypotheses,"go")
  pc.terminal_button(P.t("Volver al escritorio"),dashboard,"back")
 
@@ -214,13 +214,13 @@ func console(message:String="",wrong:=false) -> void:
   tip=P.t("Completa los comandos. Pistas disponibles abajo.")
   for key in CASES[pc.ticket_id]:tip+="   "+P.row(DATA[key])[1].get_slice(" ",0)+"…"
  elif pc.company==3:tip=pc.tx("Escribe el comando de memoria o abre el Manual.","Type the command from memory or open the Manual.")
- var blocks:=[["soft",tip+"  "+pc.tx("Cada consulta gasta %d s.","Each query takes %d s.")%pc.TEST_SECONDS]]+report()
+ var blocks:=[["soft",tip+"  "+pc.tx("Cada consulta gasta %d min.","Each query takes %d min.")%pc.routine.test_minutes()]]+report()
  if message!="":blocks.append(["bad" if wrong else "good",message])
  panel(blocks)
  if pc.company<2:
   for key in CASES[pc.ticket_id]:
    if key not in pc.tested:
-    pc.terminal_button(P.row(DATA[key])[1]+("   ·   "+P.row(DATA[key])[2] if pc.company==0 else ""),execute.bind(P.row(DATA[key])[1]),"test","%d s"%pc.TEST_SECONDS)
+    pc.terminal_button(P.row(DATA[key])[1]+("   ·   "+P.row(DATA[key])[2] if pc.company==0 else ""),execute.bind(P.row(DATA[key])[1]),"test","%d min"%pc.routine.test_minutes())
  else:
   typing=true
   if pc.desktop.visible:pc.desktop.command_input()
@@ -243,7 +243,7 @@ func execute(value:String) -> void:
     console(P.t("Ya registraste esa prueba. Elige otra."),true)
     return
    pc.tested.append(key)
-   pc.advance_shift(pc.TEST_SECONDS)
+   pc.advance_shift(pc.routine.test_minutes())
    pc.music.cue("medidor")
    pc.save()
    console(P.t("Resultado guardado en las notas de Alex."))

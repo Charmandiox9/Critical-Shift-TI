@@ -71,7 +71,25 @@ func build(new_plan) -> void:
  for piece in plan.pieces():_add_piece(piece[0],piece[1],piece[2])
  for room in plan.firm().rooms.size():
   if plan.staff(room)>0 and plan.is_open(room):_add_person(plan.staff(room),plan.staff_cell(room))
+ # El ascensor, en la orilla de atrás de cada piso.
+ for level in plan.levels():
+  for x in [-1,0]:_add_piece("puerta",plan.lift(level)+Vector2i(x,-1),false)
  put_player(plan.center(0))
+
+func near(c:Vector2i) -> bool:
+ return reaches(c)
+
+func neighbor() -> int:
+ for id in _people:
+  if _people[id]!=_guest and _people[id].position.distance_to(_player.position)<62:return id
+ return -1
+
+func attend(_id:int,_gesture:="hablar") -> void:
+ pass
+
+# El dibujo 2D no cambia con la hora.
+func set_hour(_hour:float) -> void:
+ pass
 
 func set_zoom(value:float) -> void:
  _camera.zoom=Vector2.ONE*value

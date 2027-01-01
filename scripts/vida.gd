@@ -9,9 +9,9 @@ const NAMES=preload("res://scripts/diagnostico.gd").NAMES
 # Puntos de la cuadrícula por casilla.
 const FINE=2
 const PACE=1.25
-const PAIRS=3
+const PAIRS=5
 # Qué se hace delante de cada mueble.
-const VISITS={"d_agua":"beber","d_maquina":"usar","d_gabinete":"usar","d_archivador":"usar","d_atril":"mirar","d_estante":"usar","d_tv":"mirar","d_mesita":"beber","d_carro":"usar"}
+const VISITS={"d_agua":"beber","d_maquina":"usar","d_gabinete":"usar","d_archivador":"usar","d_atril":"mirar","d_estante":"usar","d_tv":"mirar","d_mesita":"beber","d_carro":"usar","d_barra":"beber","d_nevera":"usar","d_impresora":"usar","d_librero":"mirar","d_arcade":"usar","d_futbolin":"usar","d_bistro":"beber","d_sofa":"sofa","d_butaca":"sofa","d_expo":"mirar","d_torre":"usar"}
 var world
 var folk:={}
 var _grid:AStarGrid2D
@@ -51,6 +51,7 @@ func begin() -> void:
 		var from:=Vector2i((wide.position*FINE).ceil())
 		var to:=Vector2i((wide.end*FINE).floor())
 		_grid.fill_solid_region(Rect2i(from,to-from+Vector2i.ONE).intersection(_grid.region))
+	var guests:Array=plan.extras()
 	for room in plan.firm().rooms.size():
 		if not plan.is_open(room):continue
 		var seats:=[]
@@ -62,15 +63,17 @@ func begin() -> void:
 				var out:=Vector3(sin(piece[2]),0,cos(piece[2]))
 				var front:Vector3=at+out*(piece[3].y/2+0.5)
 				if _free(front):_spots.append([front,piece[2]+PI,VISITS[kind],room])
-		var id:int=plan.staff(room)
-		if id<=0 or not world.has_person(id):continue
-		var node:Node3D=world._people[id]
-		var someone:={"id":id,"node":node,"person":node.get_node("Persona"),"home":node.position,"seat":null,"room":room,"state":"idle","wait":_dice.randf_range(2.0,14.0),"path":[],"next":"","mate":null,"held":false,"stuck":0.0,"hello":_dice.randf_range(0.0,8.0),"turn":0.0}
-		if not seats.is_empty():
-			seats.sort_custom(func(a,b):return a[0].distance_to(node.position)<b[0].distance_to(node.position))
-			someone.seat=seats[0]
-		folk[id]=someone
-		if node!=world._guest and someone.seat!=null and _dice.randf()<0.65:_sit(someone)
+		for id in [plan.staff(room)]+guests.filter(func(e):return e[1]==room).map(func(e):return e[0]):
+			if id>0 and world.has_person(id):_enroll(id,room,seats)
+
+func _enroll(id:int,room:int,seats:Array) -> void:
+	var node:Node3D=world._people[id]
+	var someone:={"id":id,"node":node,"person":node.get_node("Persona"),"home":node.position,"seat":null,"room":room,"state":"idle","wait":_dice.randf_range(2.0,14.0),"path":[],"next":"","mate":null,"held":false,"stuck":0.0,"hello":_dice.randf_range(0.0,8.0),"turn":0.0,"wave":0.0}
+	if not seats.is_empty():
+		seats.sort_custom(func(a,b):return a[0].distance_to(node.position)<b[0].distance_to(node.position))
+		someone.seat=seats.pop_front()
+	folk[id]=someone
+	if node!=world._guest and someone.seat!=null and _dice.randf()<0.65:_sit(someone)
 
 func _process(delta:float) -> void:
 	if world.plan==null:return
@@ -87,6 +90,21 @@ func summon(id:int) -> void:
 	_drop(someone)
 	_stand(someone)
 	someone.node.position=someone.home
+
+# Alex le habla: se detiene y lo mira hasta que termine la conversación.
+func attend(id:int,gesture:="hablar") -> void:
+	if _grid==null:begin()
+	for someone in folk.values():
+		if someone.id==id:
+			if someone.state!="chat":_drop(someone)
+			someone.state="chat"
+			someone.wave=0.0
+			someone.person.act(gesture)
+		elif someone.state=="chat":
+			someone.state="idle"
+			someone.wait=_dice.randf_range(3.0,7.0)
+			someone.person.gaze=NAN
+			someone.person.act("teclear" if someone.person.seated else "reposo")
 
 # --- Una persona ---
 
@@ -111,12 +129,25 @@ func _live(someone:Dictionary,delta:float) -> void:
 		_step(someone,delta)
 		return
 	if someone.state=="talk":return
+	if someone.state=="chat":
+		var toward:=_angle(node.position,world._player.position)
+		person.gaze=toward
+		if not person.seated:person.heading=toward
+		return
+	if someone.wave>0:
+		someone.wave-=delta
+		if someone.wave<=0:person.act("teclear" if person.seated else "reposo")
+		return
 	# Saluda a Alex cuando pasa cerca.
 	if near<2.3:
 		person.gaze=_angle(node.position,world._player.position)
 		if someone.hello<=0 and near<1.9 and not _busy():
 			someone.hello=_dice.randf_range(40.0,70.0)
 			_say(someone,_line(Talk.HELLOS[_dice.randi()%Talk.HELLOS.size()]),2.4)
+			# Lo que lleve en la mano sigue ahí: saluda solo con las manos libres.
+			if person.action in ["reposo","teclear"]:
+				person.act("saludar")
+				someone.wave=1.8
 	else:person.gaze=NAN
 	if someone.held:return
 	someone.wait-=delta
@@ -126,7 +157,7 @@ func _decide(someone:Dictionary) -> void:
 	var luck:=_dice.randf()
 	someone.wait=_dice.randf_range(4.0,9.0)
 	if luck<0.55 and _talks.size()+folk.values().filter(func(f):return f.next=="talk").size()<PAIRS:
-		var others:=folk.values().filter(func(f):return f!=someone and f.state=="idle" and not f.held and f.node!=world._guest)
+		var others:=folk.values().filter(func(f):return f!=someone and f.state=="idle" and not f.held and f.node!=world._guest and f.node.position.distance_to(someone.node.position)<24.0)
 		others.sort_custom(func(a,b):return a.node.position.distance_to(someone.node.position)<b.node.position.distance_to(someone.node.position))
 		if not others.is_empty():
 			var mate:Dictionary=others[_dice.randi()%mini(3,others.size())]
@@ -212,6 +243,15 @@ func _arrive(someone:Dictionary) -> void:
 			someone.state="talk"
 			mate.state="talk"
 		"sit":_sit(someone)
+		"sofa":
+			# El asiento queda detrás del punto donde se detuvo.
+			someone.node.position-=Vector3(sin(someone.turn+PI),0,cos(someone.turn+PI))*0.86
+			person.heading=someone.turn+PI
+			person.rotation.y=person.heading
+			person.position.y=person.seat_lift(0.47)
+			person.seated=true
+			person.act("reposo")
+			someone.wait=_dice.randf_range(10.0,22.0)
 		"home":
 			someone.node.position=someone.home
 			person.heading=0.0
@@ -234,7 +274,7 @@ func _sit(someone:Dictionary) -> void:
 	person.heading=someone.seat[1]
 	person.rotation.y=someone.seat[1]
 	# El asiento está a medio metro: sube a la persona hasta apoyar los muslos.
-	person.position.y=0.5-person.scale.y*6.0/39.0
+	person.position.y=person.seat_lift(0.5)
 	person.seated=true
 	person.act("teclear")
 	someone.wait=_dice.randf_range(14.0,34.0)

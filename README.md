@@ -1,6 +1,6 @@
 # Critical Shift: TI
 
-Simulador isométrico de soporte TI para Godot 4.4.1. Alex recorre cuatro empresas, investiga incidencias y negocia su próximo contrato.
+Simulador de soporte TI para Godot 4.4.1, en 2D, en 3D desde arriba o en primera persona. Alex recorre cuatro empresas, investiga incidencias y negocia su próximo contrato.
 
 ## Empezar
 
@@ -14,32 +14,41 @@ Acércate al PC de TI y pulsa **E** o usa el botón **PC de Alex**. Pulsa **M** 
 
 - **Tickets** muestra los encargos recibidos. Abre uno en cola o en pausa y pulsa **Atender ahora** para cambiar el objetivo. Conservas las preguntas, el diagnóstico, las pruebas y el borrador de consola de cada caso.
 - **Correo** contiene el resumen de operaciones y las solicitudes de los usuarios. Puedes confirmar la recepción y abrir el ticket asociado. Las respuestas se guardan con la partida.
-- Para casos remotos, pregunta en **Chat**, revisa **Registros** y elige una causa. Si dudas, ejecuta pruebas en **Consola**; cada una gasta 30 segundos del plazo. Los comandos se simulan dentro del juego.
+- Para casos remotos, pregunta en **Chat**, revisa **Registros** y elige una causa. Si dudas, ejecuta pruebas en **Consola**; cada una gasta 30 minutos de la jornada. Los comandos se simulan dentro del juego.
 - **Manual** muestra los comandos disponibles y permite consultar las notas del caso remoto. Los atajos predeterminados son **F1** y **F2**.
 
 Arrastra una ventana por su barra superior. Pulsa **−** para minimizarla, usa la barra de tareas para recuperarla o pulsa **×** para cerrarla. **Escritorio** minimiza todas las ventanas. **Esc** vuelve a la oficina.
 
-## Llegadas y plazos
+## Jornada, llegadas y plazos
 
-Cada jornada trae tres tickets, o cuatro si vuelve un arreglo provisional del día anterior. Sin casos reabiertos, el primero llega al empezar, el segundo entre los 30 y 45 segundos y el último entre los 65 y 90 segundos. Si no quedan solicitudes disponibles, abre Tickets y pulsa **Adelantar hasta el próximo ticket**.
+La jornada va de 8:00 a 18:00 y cada segundo real es un minuto en la oficina. Entera dura unos diez minutos, menos lo que gastes en pruebas, café y tareas. La luz y la ciudad cambian con la hora.
+
+Cada día llegan cinco tickets: el primero a las 8:00 y el último antes de las 14:00. Se suman los arreglos provisionales que fallaron y lo que dejaste para mañana. Si no quedan solicitudes, abre Tickets y pulsa **Adelantar hasta el próximo ticket**.
 
 | Urgencia | Plazo desde la llegada |
 | --- | --- |
-| Urgente | 2 minutos |
-| Alta | 4 minutos |
-| Normal | 6 minutos |
+| Urgente | 2 horas |
+| Alta | 4 horas |
+| Normal | 6 horas, como tarde a las 18:00 |
 
-Los avisos aparecen al recibir el ticket, cuando quedan 30 segundos y al vencer el plazo. El reloj sigue avanzando al investigar, conversar y cambiar de caso. Se detiene al pausar la partida o salir del juego. Un ticket vencido se puede resolver y resta 5 puntos al cerrarlo. La bandeja muestra el tiempo total desde que llegó hasta que se cerró.
+El reloj sigue avanzando al investigar, conversar y cambiar de caso. Se detiene al pausar la partida o salir del juego. Un ticket vencido se puede resolver y resta 5 puntos al cerrarlo.
+
+## Entre tickets
+
+- **Ascensor.** Cada sede tiene de tres a cinco pisos. Si tu destino está en otro, la marca te lleva al ascensor. **M** muestra todos los pisos.
+- **Tareas sin apuro.** Hay tres al día, en celeste en el mapa. Cada una suma 1 punto.
+- **Café.** En la Cafetería puedes tomar uno (10 minutos) y las pruebas tardan 20 minutos en lugar de 30 durante dos horas. También puedes llevarle un vaso a alguien.
+- **Compañeros.** Conversar y regalar café aumenta la confianza. Con suficiente confianza, una vez al día alguien descarta una causa falsa de tu caso.
 
 ## Decisiones
 
-- **Probar o deducir.** Cada prueba gasta 30 segundos y cada hipótesis equivocada resta 5 puntos. Puedes diagnosticar solo con lo que te contaron.
-- **Mochila.** Lleva hasta tres herramientas. Pulsa **1–7** para cambiarlas: en Soporte TI es gratis y desde otra sala te la traen por 10 segundos del plazo. Con la mochila llena, la nueva reemplaza a la que tienes en la mano.
-- **Arreglo provisional.** Una vez por jornada, hasta el día 4, cierra un caso en 10 segundos sin diagnóstico ni herramienta. Resta 15 de satisfacción y 6 de cada 10 vuelven al día siguiente como cuarto ticket, urgente y con la misma causa.
+- **Probar o deducir.** Cada prueba gasta 30 minutos y cada hipótesis equivocada resta 5 puntos. Puedes diagnosticar solo con lo que te contaron.
+- **Mochila.** Lleva hasta tres herramientas. Pulsa **1–7** para cambiarlas: en Soporte TI es gratis y desde otra sala te la traen por 10 minutos. Con la mochila llena, la nueva reemplaza a la que tienes en la mano.
+- **Arreglo provisional.** Una vez por jornada, hasta el día 4, cierra un caso en 10 minutos sin diagnóstico ni herramienta. Resta 15 de satisfacción y 6 de cada 10 vuelven al día siguiente como ticket urgente, con la misma causa.
 
 ## Cierre de jornada
 
-Tras resolver todos los tickets, vuelve al centro de TI o usa **Cerrar jornada** en el escritorio. Revisa los tiempos, la satisfacción por usuario y el aumento estimado. Al quinto día, abre **Correo** en el PC de Alex para comparar las condiciones, negociar el sueldo y firmar o rechazar cada oferta. [Cómo se calcula el desempeño](CARRERA.md#evaluación-y-movilidad).
+Cuando resuelvas todos los tickets, o desde las 18:00, usa **Cerrar jornada** en el PC de Alex. Lo normal que quede abierto pasa al día siguiente con su avance. Lo urgente y lo alto cuentan como sin atender. El día 5 no se puede dejar nada para después. Revisa los tiempos, la satisfacción por usuario y el aumento estimado. Al quinto día, abre **Correo** en el PC de Alex para comparar las condiciones, negociar el sueldo y firmar o rechazar cada oferta. [Cómo se calcula el desempeño](CARRERA.md#evaluación-y-movilidad).
 
 ## Configuración
 
@@ -55,7 +64,10 @@ Tras resolver todos los tickets, vuelve al centro de TI o usa **Cerrar jornada**
 
 - `scripts/carrera.gd` contiene las reglas, la interfaz y el guardado. Trabaja con salas y casillas.
 - `scripts/mundo_2d.gd`, `scripts/mundo_3d.gd` y `scripts/mundo_fp.gd` dibujan la misma sede en 2D, en 3D desde arriba y en primera persona (prototipo). Se elige en **Configuración → Gráficos → Vista**.
-- `scripts/plano.gd` calcula la planta de cada sede a partir de `assets/oficina/sedes.gd`, sin dibujar nada.
+- `scripts/jornada.gd` reúne lo que Alex hace entre tickets: ascensor, café, tareas sin apuro y compañeros.
+- `scripts/turno.gd` lleva la hora, las llegadas y los plazos. `scripts/informe.gd` evalúa la jornada.
+- `scripts/decorado.gd` y `scripts/muebles_extra.gd` amueblan las vistas 3D. `scripts/vida.gd` mueve al personal y `scripts/ciudad.gd` arma la ciudad que se ve por las ventanas.
+- `scripts/plano.gd` calcula los pisos de cada sede a partir de `assets/oficina/sedes.gd`, sin dibujar nada.
 - `scripts/mundo_2d.gd` dibuja la sede y mueve a Alex. Para probar otro mundo, crea un nodo con las mismas funciones públicas y ponlo como `Mundo` en `scenes/carrera.tscn`.
 
 ## Pruebas
