@@ -4,6 +4,8 @@ extends RefCounted
 const BASE="res://assets/oficina/"
 const SURFACE=preload("res://assets/oficina/superficie.gdshader")
 const SCREEN=preload("res://assets/ui/pantalla.gdshader")
+const PERSON=preload("res://assets/oficina/persona.gdshader")
+const GLASS=preload("res://assets/oficina/vidrio.gdshader")
 const OAK=Color("e0a465")
 const OAK_DARK=Color("b87a45")
 const GREEN=Color("2c8f6d")
@@ -16,6 +18,8 @@ const CREAM=Color("e9dcc0")
 const PAPER=Color("f5efdf")
 const PUTTY=Color("b5aa8c")
 const MINT=Color("72f0cd")
+const WALL=Color("ebe4d6")
+const FRAME=Color("39415c")
 # Ancho y fondo que ocupa cada mueble al chocar. El resto ocupa casi toda su casilla.
 const FEET={"nexo_mesa":Vector2(1.3,0.7),"soporte":Vector2(1.3,0.7),"nexo_jardin":Vector2(1.3,0.7),
 	"nexo_biblio":Vector2(1.1,0.45),"nexo_butaca":Vector2(0.95,0.9),"nexo_cafe":Vector2(1.25,0.65),
@@ -35,6 +39,7 @@ const FEET={"nexo_mesa":Vector2(1.3,0.7),"soporte":Vector2(1.3,0.7),"nexo_jardin
 static var _boxes:Dictionary={}
 static var _paints:Dictionary={}
 static var _sizes:Dictionary={}
+static var _faces:Dictionary={}
 static var _models:Dictionary={}
 
 static func paint(color:Color,rough:=0.85) -> StandardMaterial3D:
@@ -128,8 +133,7 @@ static func bake(root:Node3D,deep:bool,moving:=false) -> void:
 	var name:="persona" if moving else "vertices"
 	if not _paints.has(name):
 		var skin:=ShaderMaterial.new()
-		skin.shader=SURFACE
-		skin.set_shader_parameter("moving",moving)
+		skin.shader=PERSON if moving else SURFACE
 		_paints[name]=skin
 	var groups:={}
 	for node in root.find_children("*","MeshInstance3D",deep,false):
@@ -146,6 +150,9 @@ static func _merge(root:Node3D,nodes:Array,coat:Material) -> void:
 	var normals:=PackedVector3Array()
 	var colors:=PackedColorArray()
 	var order:=PackedInt32Array()
+	var tangents:=PackedFloat32Array()
+	var spots:=PackedVector2Array()
+	var halves:=PackedVector2Array()
 	for node in nodes:
 		var place:=_inside(root,node)
 		var data:Array=node.mesh.surface_get_arrays(0)
@@ -155,10 +162,16 @@ static func _merge(root:Node3D,nodes:Array,coat:Material) -> void:
 		var tint:=PackedColorArray()
 		tint.resize(points.size()-base)
 		var color:Color=node.material_override.albedo_color
-		color.a=_stuff(color,place.basis*node.get_aabb().size,moving)
+		color.a=node.get_meta("kind",_stuff(color,place.basis*node.get_aabb().size,moving))
 		tint.fill(color)
 		colors.append_array(tint)
 		for i in data[Mesh.ARRAY_INDEX]:order.append(base+i)
+		var face:=_face_data(node.mesh,data)
+		spots.append_array(face[1])
+		halves.append_array(face[2])
+		for i in face[0].size():
+			var along:Vector3=(place.basis*face[0][i]).normalized()
+			tangents.append_array([along.x,along.y,along.z,face[3][i]])
 		node.free()
 	for i in normals.size():normals[i]=normals[i].normalized()
 	var arrays:=[]
@@ -167,6 +180,9 @@ static func _merge(root:Node3D,nodes:Array,coat:Material) -> void:
 	arrays[Mesh.ARRAY_NORMAL]=normals
 	arrays[Mesh.ARRAY_COLOR]=colors
 	arrays[Mesh.ARRAY_INDEX]=order
+	arrays[Mesh.ARRAY_TANGENT]=tangents
+	arrays[Mesh.ARRAY_TEX_UV]=spots
+	arrays[Mesh.ARRAY_TEX_UV2]=halves
 	var mesh:=ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var whole:=MeshInstance3D.new()
@@ -174,13 +190,47 @@ static func _merge(root:Node3D,nodes:Array,coat:Material) -> void:
 	whole.material_override=coat
 	root.add_child(whole)
 
+# Para cada vértice: hacia dónde corre la cara, su lugar en ella y la mitad de su tamaño, en metros.
+# superficie.gdshader redondea los cantos con esto. Lo que no es una caja queda sin redondear.
+static func _face_data(mesh:Mesh,data:Array) -> Array:
+	if _faces.has(mesh):return _faces[mesh]
+	var along:=PackedVector3Array()
+	var spots:=PackedVector2Array()
+	var halves:=PackedVector2Array()
+	var turns:=PackedFloat32Array()
+	for i in data[Mesh.ARRAY_VERTEX].size():
+		var at:Vector3=data[Mesh.ARRAY_VERTEX][i]
+		var out:Vector3=data[Mesh.ARRAY_NORMAL][i]
+		if not mesh is BoxMesh:
+			along.append(out.cross(Vector3.UP if absf(out.y)<0.9 else Vector3.RIGHT).normalized())
+			spots.append(Vector2.ZERO)
+			halves.append(Vector2.ZERO)
+			turns.append(1.0)
+			continue
+		var axis:=out.abs().max_axis_index()
+		var a:=(axis+1)%3
+		var b:=(axis+2)%3
+		var dir:=Vector3.ZERO
+		dir[a]=1.0
+		along.append(dir)
+		spots.append(Vector2(at[a],at[b]))
+		# Un panel de un metro sigue en el de al lado: ahí no hay canto.
+		var size:Vector3=mesh.size
+		if is_equal_approx(size.x,1.0):size.x=40.0
+		halves.append(Vector2(size[a],size[b])/2)
+		turns.append(signf(out[axis]))
+	_faces[mesh]=[along,spots,halves,turns]
+	return _faces[mesh]
+
 # De qué es cada caja, según su color: ver superficie.gdshader. La veta sigue el lado más largo.
 static func _stuff(color:Color,size:Vector3,moving:bool) -> float:
-	if moving:return 0.5 if color.s>0.3 and (color.h>0.14 or color.s>0.6) else 0.0
+	if moving:
+		if color.h>0.02 and color.h<0.1 and color.s>0.25 and color.s<0.6 and color.v>0.5:return 0.875
+		return 0.5 if color.s>0.3 and (color.h>0.14 or color.s>0.6) else 0.0
 	if color.h>0.04 and color.h<0.12 and color.s>0.35 and color.v>0.3:return (1+size.abs().max_axis_index())/8.0
 	# Grises azulados y tonos muy oscuros: metal o plástico. Las hojas quedan mate.
 	if color.v<0.3 or (color.h>0.5 and color.h<0.7 and color.s<0.45):return 0.625
-	if color.is_equal_approx(LEAF) or color.is_equal_approx(LEAF_DARK):return 0.0
+	if color.is_equal_approx(LEAF) or color.is_equal_approx(LEAF_DARK):return 1.0
 	return 0.75 if color.s>0.4 else 0.0
 
 static func legs(root:Node3D,w:float,d:float,h:float,color:Color) -> void:
@@ -278,10 +328,11 @@ static func lit(parent:Node3D,size:Vector3,at:Vector3,color:Color) -> void:
 	var key:="lit"+color.to_html()
 	if not _paints.has(key):
 		var m:=StandardMaterial3D.new()
-		m.albedo_color=color
+		# Oscura por fuera: así su color viene de la luz propia y no se lava.
+		m.albedo_color=color.darkened(0.7)
 		m.emission_enabled=true
 		m.emission=color
-		m.emission_energy_multiplier=0.7
+		m.emission_energy_multiplier=1.4
 		_paints[key]=m
 	box(parent,size,at,color).material_override=_paints[key]
 
@@ -319,7 +370,7 @@ static func reception(root:Node3D) -> void:
 
 static func bookcase(root:Node3D) -> void:
 	var tall:=1.66
-	box(root,Vector3(1.1,tall,0.03),Vector3(0,tall/2,-0.185),OAK_DARK)
+	box(root,Vector3(1.02,tall,0.03),Vector3(0,tall/2,-0.18),OAK_DARK)
 	for x in [-0.53,0.53]:box(root,Vector3(0.05,tall,0.4),Vector3(x,tall/2,0),OAK)
 	box(root,Vector3(1.14,0.05,0.43),Vector3(0,tall+0.02,0),OAK)
 	box(root,Vector3(1.02,0.1,0.36),Vector3(0,0.05,0),OAK_DARK)
@@ -512,26 +563,149 @@ static func wall(root:Node3D,turned:bool,window:bool) -> void:
 	pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if window:box(root,Vector3(0.95,0.05,0.08),Vector3(0.025,0.85,0),Color("e9dcc0"))
 
+static func glass(root:Node3D,size:Vector2,at:Vector3,band:=false) -> void:
+	var key:="vidrio%s"%band
+	if not _paints.has(key):
+		var coat:=ShaderMaterial.new()
+		coat.shader=GLASS
+		coat.set_shader_parameter("band",band)
+		_paints[key]=coat
+	var pane:=MeshInstance3D.new()
+	pane.mesh=QuadMesh.new()
+	pane.mesh.size=size
+	pane.material_override=_paints[key]
+	pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pane.position=at
+	root.add_child(pane)
+
 # Panel de piso a techo para la primera persona.
 static func panel(root:Node3D,turned:bool,kind:String,tall:float) -> void:
 	if turned:root.rotation.y=PI/2
-	var paint_color:=Color("3a4363") if kind=="cerrado" else Color("ebe4d6")
+	if kind=="poste":
+		box(root,Vector3(0.17,tall,0.17),Vector3(0,tall/2,0),FRAME)
+		return
+	if kind=="jamba":
+		box(root,Vector3(0.07,2.24,0.19),Vector3(0,1.12,0),FRAME)
+		return
+	# Viga sobre puertas, vidrios y ventanas.
+	if kind!="muro":box(root,Vector3(1.0,tall-2.2,0.14),Vector3(0,(tall+2.2)/2,0),WALL)
 	if kind=="dintel":
-		box(root,Vector3(1.0,tall-2.2,0.14),Vector3(0,(tall+2.2)/2,0),paint_color)
+		box(root,Vector3(1.0,0.05,0.17),Vector3(0,2.2,0),FRAME)
 		return
-	if kind in ["muro","cerrado"]:
-		box(root,Vector3(1.0,tall,0.14),Vector3(0,tall/2,0),paint_color)
-		box(root,Vector3(1.0,0.12,0.17),Vector3(0,0.06,0),Color("434a68"))
-		if kind=="muro":box(root,Vector3(1.0,0.04,0.16),Vector3(0,1.0,0),Color("93a9c4"))
+	if kind=="muro":
+		box(root,Vector3(1.0,tall,0.14),Vector3(0,tall/2,0),WALL)
+		box(root,Vector3(1.0,0.12,0.17),Vector3(0,0.06,0),FRAME)
+		box(root,Vector3(1.0,0.04,0.16),Vector3(0,1.0,0),Color("93a9c4"))
 		return
-	# Ventana interior o fachada: zócalo, vidrio y cabezal.
-	box(root,Vector3(1.0,0.8,0.14),Vector3(0,0.4,0),paint_color)
-	box(root,Vector3(1.0,0.12,0.17),Vector3(0,0.06,0),Color("434a68"))
+	if kind in ["cristal","puerta"]:
+		# Sala cerrada: se ve todo lo de adentro, pero es un vidrio de piso a viga.
+		box(root,Vector3(1.0,0.07,0.16),Vector3(0,2.2,0),FRAME)
+		box(root,Vector3(1.0,0.14,0.14),Vector3(0,0.07,0),FRAME)
+		box(root,Vector3(0.045,2.1,0.1),Vector3(-0.478,1.15,0),FRAME)
+		glass(root,Vector2(1.0,2.05),Vector3(0,1.16,0),true)
+		if kind=="puerta":
+			box(root,Vector3(0.045,2.1,0.1),Vector3(0.478,1.15,0),FRAME)
+			for z in [-1,1]:
+				box(root,Vector3(0.035,0.6,0.035),Vector3(0.36,1.0,z*0.085),STEEL)
+				for y in [0.76,1.24]:box(root,Vector3(0.03,0.03,0.08),Vector3(0.36,y,z*0.045),STEEL)
+		return
+	# Ventana interior o fachada: zócalo, alféizar y vidrio.
+	box(root,Vector3(1.0,0.8,0.14),Vector3(0,0.4,0),WALL)
+	box(root,Vector3(1.0,0.12,0.17),Vector3(0,0.06,0),FRAME)
 	box(root,Vector3(1.0,0.05,0.2),Vector3(0,0.82,0),CREAM)
-	box(root,Vector3(1.0,tall-2.2,0.14),Vector3(0,(tall+2.2)/2,0),paint_color)
-	box(root,Vector3(0.05,1.4,0.1),Vector3(-0.475,1.5,0),Color("8e9ab5"))
-	var pane:=box(root,Vector3(0.95,1.4,0.03),Vector3(0.025,1.5,0),Color(0.6,0.82,0.95,0.16),0.1)
-	pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	box(root,Vector3(1.0,0.05,0.1),Vector3(0,2.18,0),STEEL)
+	box(root,Vector3(0.05,1.4,0.1),Vector3(-0.475,1.5,0),STEEL)
+	glass(root,Vector2(1.0,1.36),Vector3(0,1.5,0))
+
+# Letras con volumen, centradas en at y mirando a +Z. Devuelve la pieza para medirla.
+static var LETTER:=_letter()
+
+static func _letter() -> FontVariation:
+	var font:=FontVariation.new()
+	font.base_font=ThemeDB.fallback_font
+	font.spacing_glyph=3
+	return font
+
+static func letters(root:Node3D,text:String,tall:float,at:Vector3,color:Color,glow:=0.0) -> MeshInstance3D:
+	var mesh:=TextMesh.new()
+	mesh.text=text
+	mesh.font_size=48
+	# 48 puntos dan mayúsculas de unas 34 unidades.
+	mesh.pixel_size=tall/34.0
+	mesh.depth=0.014
+	mesh.font=LETTER
+	mesh.curve_step=1.5
+	var key:="letra%s%s"%[color.to_html(),glow]
+	if not _paints.has(key):
+		var m:=StandardMaterial3D.new()
+		m.albedo_color=color
+		m.roughness=0.45
+		if glow>0.0:
+			m.emission_enabled=true
+			m.emission=color
+			m.emission_energy_multiplier=glow
+		_paints[key]=m
+	var node:=MeshInstance3D.new()
+	node.mesh=mesh
+	node.material_override=_paints[key]
+	node.position=at
+	root.add_child(node)
+	return node
+
+# Cartel de sala sobre la entrada: placa con marco, letras en relieve y una luz arriba que lo baña.
+static func plate(text:String,accent:Color) -> Node3D:
+	var root:=Node3D.new()
+	var word:=letters(root,text,0.125,Vector3(0.05,0,0.05),PAPER,0.25)
+	var wide:=maxf(0.9,word.mesh.get_aabb().size.x+0.34)
+	var board:=Node3D.new()
+	root.add_child(board)
+	box(board,Vector3(wide,0.33,0.035),Vector3(0,0,0.02),Color("1f2a44"))
+	for y in [-1,1]:box(board,Vector3(wide+0.03,0.022,0.055),Vector3(0,y*0.165,0.022),STEEL)
+	for x in [-1,1]:box(board,Vector3(0.022,0.33,0.055),Vector3(x*(wide/2+0.004),0,0.022),STEEL)
+	box(board,Vector3(0.06,0.24,0.02),Vector3(-wide/2+0.08,0,0.042),accent)
+	for x in [-1,1]:box(board,Vector3(0.03,0.03,0.16),Vector3(x*wide*0.32,0.2,0.07),FRAME)
+	box(board,Vector3(wide*0.8,0.035,0.05),Vector3(0,0.205,0.15),FRAME)
+	lit(board,Vector3(wide*0.76,0.01,0.03),Vector3(0,0.184,0.15),Color("ffe3b0"))
+	bake(board,true)
+	return root
+
+# Aviso colgado en el vidrio de una sala cerrada: candado, nombre y día en que abre.
+static func notice(text:String,when:String) -> Node3D:
+	var root:=Node3D.new()
+	var name_word:=letters(root,text,0.1,Vector3(0.13,0.075,0.032),PAPER,0.2)
+	var day_word:=letters(root,when,0.07,Vector3(0.13,-0.085,0.032),Color("ffc35c"),0.35)
+	var wide:=maxf(name_word.mesh.get_aabb().size.x,day_word.mesh.get_aabb().size.x)+0.5
+	var board:=Node3D.new()
+	root.add_child(board)
+	box(board,Vector3(wide,0.4,0.03),Vector3(0,0,0.01),Color("1f2a44"))
+	box(board,Vector3(wide,0.025,0.045),Vector3(0,0.2,0.012),Color("ffb347"))
+	box(board,Vector3(wide,0.025,0.045),Vector3(0,-0.2,0.012),Color("ffb347"))
+	for x in [-1,1]:
+		for y in [-1,1]:box(board,Vector3(0.025,0.025,0.02),Vector3(x*(wide/2-0.035),y*0.155,0.03),STEEL)
+	# Candado en relieve.
+	var lock:=Vector3(-wide/2+0.15,-0.03,0.04)
+	box(board,Vector3(0.14,0.115,0.04),lock,Color("ffb347"))
+	for x in [-1,1]:box(board,Vector3(0.022,0.08,0.024),lock+Vector3(x*0.042,0.09,0),STEEL)
+	box(board,Vector3(0.106,0.022,0.024),lock+Vector3(0,0.135,0),STEEL)
+	box(board,Vector3(0.022,0.045,0.01),lock+Vector3(0,-0.005,0.022),INK)
+	bake(board,true)
+	return root
+
+# Plafón de techo: marco y difusor que alumbra, o apagado.
+static func lamp(root:Node3D,on:bool) -> void:
+	box(root,Vector3(1.5,0.05,0.46),Vector3(0,-0.02,0),Color("dfe5f0"))
+	for z in [-0.11,0.11]:
+		if on:
+			var tube:=box(root,Vector3(1.36,0.02,0.15),Vector3(0,-0.045,z),Color.WHITE)
+			if not _paints.has("tubo"):
+				var m:=StandardMaterial3D.new()
+				m.albedo_color=Color("8a8378")
+				m.emission_enabled=true
+				m.emission=Color("ffe9c6")
+				m.emission_energy_multiplier=1.1
+				_paints["tubo"]=m
+			tube.material_override=_paints["tubo"]
+		else:box(root,Vector3(1.36,0.02,0.15),Vector3(0,-0.045,z),Color("a9b0be"))
 
 static func block(root:Node3D,asset:String) -> void:
 	if not _sizes.has(asset):_sizes[asset]=measure(asset)

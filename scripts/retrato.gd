@@ -4,12 +4,19 @@ const P=preload("res://scripts/preferencias.gd")
 const UI=preload("res://scripts/interfaz.gd")
 const Persona=preload("res://scripts/persona_3d.gd")
 const Plan=preload("res://scripts/plano.gd")
+const Props=preload("res://scripts/muebles_3d.gd")
+static var COAT:=_coat()
 var _flat:=TextureRect.new()
 var _stage:=SubViewportContainer.new()
 var _room:=SubViewport.new()
 var _person:Node3D
 var _id:=-1
 var _camera:=Camera3D.new()
+
+static func _coat() -> ShaderMaterial:
+	var coat:=ShaderMaterial.new()
+	coat.shader=preload("res://assets/oficina/retrato.gdshader")
+	return coat
 
 func _ready() -> void:
 	add_theme_stylebox_override("panel",UI.card(Color("22385c"),0,10,Color("526587")))
@@ -29,6 +36,9 @@ func _ready() -> void:
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("b6c4f0")
 	env.ambient_light_energy=0.6
+	env.tonemap_mode=Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure=1.12
+	env.tonemap_white=6.0
 	world.environment=env
 	_room.add_child(world)
 	var sun:=DirectionalLight3D.new()
@@ -52,8 +62,15 @@ func person(id:int) -> void:
 	_person=Persona.new()
 	_room.add_child(_person)
 	_person.setup(id)
+	_dress()
 	_person.heading=0.3
 	_person.rotation.y=0.3
+
+# Cambia el material de la oficina por el que admite fondo transparente.
+func _dress() -> void:
+	for mesh in _person.find_children("*","MeshInstance3D",true,false):
+		var coat:=mesh.material_override as ShaderMaterial
+		if coat!=null and coat.shader==Props.PERSON:mesh.material_override=COAT
 
 # De cuerpo entero y sin marco, para la portada y la guía.
 func body(id:int,action:="reposo") -> void:
@@ -64,6 +81,7 @@ func body(id:int,action:="reposo") -> void:
 	_person=Persona.new()
 	_room.add_child(_person)
 	_person.setup(id)
+	_dress()
 	_person.heading=0.45
 	_person.rotation.y=0.45
 	_person.act(action)

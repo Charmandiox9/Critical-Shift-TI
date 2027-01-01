@@ -4,7 +4,7 @@ const EN=preload("res://scripts/english.gd")
 const DEFAULT=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SHIFT,KEY_E,KEY_F1,KEY_F2,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_M]
 const ZOOMS=[1.3,1.7,2.0,2.5]
 const SIZES=[Vector2i(960,540),Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080)]
-static var values={"en":false,"master":85,"fx":80,"ambient":65,"mute":false,"full":false,"size":1,"sync":true,"fps":60,"zoom":1.7,"motion":true,"view":1,"look":1.0,"keys":DEFAULT.duplicate()}
+static var values={"en":false,"master":85,"fx":80,"ambient":65,"mute":false,"full":false,"size":1,"sync":true,"fps":60,"zoom":1.7,"motion":true,"view":1,"look":1.0,"rich":true,"keys":DEFAULT.duplicate()}
 static var fresh:=false
 static var has_mute:=false
 

@@ -291,7 +291,7 @@ func row(text:String) -> HBoxContainer:
 	strip.add_theme_stylebox_override("panel",UI.card(Color("1b253e"),6,8))
 	page.add_child(strip)
 	var line:=HBoxContainer.new()
-	line.custom_minimum_size.y=42
+	line.custom_minimum_size.y=42 if section!=2 else 36
 	line.add_theme_constant_override("separation",12)
 	strip.add_child(line)
 	var gap:=Control.new()
@@ -307,7 +307,7 @@ func toggle(text:String,key:String,values:Array,titles:Array) -> void:
 	var paint:=func():
 		for i in 2:UI.button(sides[i],P.values[key]==values[i])
 		for b in sides:
-			b.custom_minimum_size=Vector2(184,40)
+			b.custom_minimum_size=Vector2(184,40 if section!=2 else 36)
 			b.alignment=HORIZONTAL_ALIGNMENT_CENTER
 	for i in 2:
 		var b:=Button.new()
@@ -398,6 +398,7 @@ func options(tab:int) -> void:
 			button(page,tr2("Probar sonido","Test sound"),preview,false,UI.Glyph.SOUND)
 		2:
 			select(tr2("Vista","View"),"view",[2,1,0],[tr2("Primera persona (prototipo)","First person (prototype)"),tr2("3D desde arriba","3D from above"),"2D"])
+			select(tr2("Calidad 3D","3D quality"),"rich",[true,false],[tr2("Alta","High"),tr2("Ligera","Light")])
 			select(tr2("Límite de FPS","Frame rate cap"),"fps",[30,60,120,0],["30","60","120",tr2("Sin límite","Unlimited")])
 			select(tr2("Sincronización vertical","Vertical sync"),"sync",[true,false],[tr2("Sí","On"),tr2("No","Off")])
 			select(tr2("Zoom de cámara","Camera zoom"),"zoom",P.ZOOMS,["130%","170%","200%","250%"])
@@ -423,7 +424,7 @@ func options(tab:int) -> void:
 		tip.add_theme_constant_override("separation",16)
 		preview_box.add_child(tip)
 		var screen:=TextureRect.new()
-		screen.custom_minimum_size=Vector2(68,68)
+		screen.custom_minimum_size=Vector2(68,68) if tab!=2 else Vector2(40,40)
 		screen.texture=UI.BOOT
 		screen.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		screen.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -495,8 +496,8 @@ func apply_settings() -> void:
 	var display:bool=section==3 or previous.full!=P.values.full or previous["size"]!=P.values["size"] or full!=P.values.full
 	P.apply(display)
 	var saved:=P.persist()
-	if paused and previous.view!=P.values.view:
-		# Otra vista es otra escena: guarda y vuelve a entrar en la misma jornada.
+	if paused and (previous.view!=P.values.view or (previous.rich!=P.values.rich and P.values.view!=0)):
+		# Otra vista o calidad es otra escena: guarda y vuelve a entrar en la misma jornada.
 		game.save()
 		paused=false
 		section=-1

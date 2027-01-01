@@ -63,6 +63,10 @@ func setup(id:int) -> void:
 	_body.add_child(head)
 	head.position=Vector3(0,21.6,0)*U
 	_face(skin,Color(look.pelo),look.rasgos)
+	# El pelo lleva hebras hacia abajo: usa la veta vertical de superficie.gdshaderinc.
+	for node in head.find_children("*","MeshInstance3D",false,false):
+		var color:Color=node.material_override.albedo_color
+		if color in [Color(look.pelo),Color(look.pelo).darkened(0.25),Color(look.pelo).lightened(0.16)]:node.set_meta("kind",0.25)
 	for part in _legs+_arms+[_body,head]:Props.bake(part,false,true)
 
 func _face(skin:Color,hair:Color,traits:Array) -> void:

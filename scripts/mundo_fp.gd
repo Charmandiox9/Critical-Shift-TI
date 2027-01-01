@@ -19,8 +19,9 @@ func _ready() -> void:
 	_camera.near=0.05
 	_camera.far=90
 	set_zoom(P.values.zoom)
-	# De Alex solo queda la sombra.
-	for mesh in _alex.find_children("*","MeshInstance3D",true,false):mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	# De Alex solo quedan la sombra y el reflejo: su cámara no ve la capa 3 y la del espejo sí.
+	for mesh in _alex.find_children("*","MeshInstance3D",true,false):mesh.layers=4
+	_camera.cull_mask&=~4
 	for node in [_cross,_prompt]:
 		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		_overlay.add_child(node)
@@ -41,13 +42,8 @@ func _light() -> void:
 	env.background_mode=Environment.BG_SKY
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("e2e0e6")
-	env.ambient_light_energy=0.6
-	env.ssao_enabled=true
-	env.ssao_radius=0.7
-	env.ssao_intensity=2.0
-	env.glow_enabled=true
-	env.glow_intensity=0.35
-	env.glow_hdr_threshold=1.1
+	env.ambient_light_energy=0.58
+	_finish(env)
 	world.environment=env
 	add_child(world)
 	# El sol entra por las ventanas de la fachada; el techo tapa el resto.
@@ -56,6 +52,7 @@ func _light() -> void:
 	sun.light_color=Color("ffe3bd")
 	sun.light_energy=1.1
 	sun.shadow_enabled=true
+	_soften(sun)
 	sun.directional_shadow_max_distance=35
 	add_child(sun)
 
@@ -198,10 +195,11 @@ func build(new_plan) -> void:
 	_add_edges()
 	for room in plan.firm().rooms.size():
 		if plan.is_open(room):_add_room(room)
+		else:_add_closed(room)
 	face(plan.desk())
 
 func _add_piece(asset:String,c:Vector2i,is_wall:bool) -> void:
-	# Las salas cerradas quedan tapiadas por _add_edges.
+	# Las salas cerradas las arman _add_edges y _add_closed.
 	if not plan.is_open(plan.zone(c)):return
 	if not is_wall:
 		super(asset,c,false)
@@ -220,7 +218,7 @@ func _panel(at:Vector3,along_x:bool,kind:String) -> Node3D:
 	_props.add_child(body)
 	body.position=at
 	body.add_child(Props.once("panel %s %s"%[kind,along_x],Props.panel.bind(not along_x,kind,TALL)))
-	if kind!="dintel":_hit(body,Vector3(1.0,TALL,0.2) if along_x else Vector3(0.2,TALL,1.0))
+	if kind not in ["dintel","poste","jamba"]:_hit(body,Vector3(1.0,TALL,0.2) if along_x else Vector3(0.2,TALL,1.0))
 	return body
 
 # Fachada donde termina el edificio y tabique en el borde de cada sala cerrada.
@@ -240,27 +238,54 @@ func _add_edges() -> void:
 				if room<0:
 					_panel(at,along_x,"fachada")
 					continue
-				_panel(at,along_x,"cerrado")
-				var id:=[room,step]
 				var middle:Vector2i=plan.center(room)
+				var gap:Vector2i=beyond-middle
+				# Las hojas de la puerta van donde estará la entrada.
+				var door:bool=step.x+step.y>0 and (gap.x if along_x else gap.y) in [-1,0]
+				_panel(at,along_x,"puerta" if door else "cristal")
+				var id:=[room,step]
 				if not signed.has(id) and (c.x==middle.x if along_x else c.y==middle.y):
 					signed[id]=true
-					_sign(at-Vector3(step.x,0,step.y)*0.09+Vector3(0,1.7,0),-step,
-						get_parent().title(room)+"\n"+("Opens on day %d" if P.values.en else "Abre el día %d")%plan.firm().days[room],Color("ffcb68"))
+					var board:=Props.notice(get_parent().title(room),("Opens on day %d" if P.values.en else "Abre el día %d")%plan.firm().days[room])
+					_hang(board,at-Vector3(step.x,0,step.y)*0.06+Vector3(0,1.8,0)-(Vector3(0.5,0,0) if along_x else Vector3(0,0,0.5)),-step)
 
-func _sign(at:Vector3,out:Vector2i,text:String,color:Color) -> void:
-	var sign:=Label3D.new()
-	sign.text=text
-	sign.font_size=64
-	sign.pixel_size=0.0026
-	sign.modulate=color
-	sign.outline_size=10
-	sign.outline_modulate=Color("10162a")
-	sign.double_sided=false
-	sign.visibility_range_end=11.0
-	sign.position=at
-	sign.rotation.y=atan2(out.x,out.y)
-	_props.add_child(sign)
+# Cuelga un cartel mirando hacia out.
+func _hang(board:Node3D,at:Vector3,out:Vector2i) -> void:
+	board.position=at
+	board.rotation.y=atan2(out.x,out.y)
+	_props.add_child(board)
+
+# Lo que se ve detrás del vidrio: los muebles que tendrá la sala, con la luz casi apagada.
+func _add_closed(room:int) -> void:
+	for piece in plan.stored(room):
+		var model:=Props.make(piece[0])
+		model.position+=_point(piece[1])
+		_props.add_child(model)
+	var half:=int(plan.firm().size_cells/2)
+	var c:Vector2i=plan.center(room)
+	# Postes donde se juntan dos vidrios. La sala ocupa todo menos el pasillo que la rodea.
+	for x in [0.5-half,half-1.5]:
+		for z in [0.5-half,half-1.5]:_panel(_point(c)+Vector3(x,0,z),true,"poste")
+	_add_lamp(c,false)
+
+func _add_lamp(c:Vector2i,on:bool) -> void:
+	var fixture:=Props.once("plafón %s"%on,Props.lamp.bind(on))
+	fixture.position=_point(c)+Vector3(0,TALL,0)
+	_props.add_child(fixture)
+	var lamp:=OmniLight3D.new()
+	lamp.position=_point(c)+Vector3(0,TALL-0.85,0)
+	lamp.light_color=Color("fff0d6") if on else Color("9fc0ff")
+	lamp.light_energy=0.68 if on else 0.3
+	# Reparte parejo: ilumina el piso sin quemar el techo.
+	lamp.omni_attenuation=0.5
+	lamp.omni_range=6.5
+	# El reflejo del tubo revela el acabado de pisos y muebles.
+	lamp.light_specular=1.0 if on else 0.0
+	lamp.light_size=0.3
+	_props.add_child(lamp)
+
+func _floor_kind(c:Vector2i) -> int:
+	return super(c) if plan.walkable(c) else int(plan.firm().floor[plan.zone(c)])
 
 # Dinteles sobre las dos entradas, letrero por fuera y luz de techo.
 func _add_room(room:int) -> void:
@@ -269,24 +294,14 @@ func _add_room(room:int) -> void:
 	for k in [-1,0]:
 		_panel(_point(c+Vector2i(k,1-half)),true,"dintel")
 		_panel(_point(c+Vector2i(1-half,k)),false,"dintel")
+	for k in [-1.5,0.5]:
+		_panel(_point(c)+Vector3(k,0,1-half),true,"jamba")
+		_panel(_point(c)+Vector3(1-half,0,k),false,"jamba")
 	var title:String=get_parent().title(room)
-	_sign(_point(c+Vector2i(0,1-half))+Vector3(-0.5,2.45,-0.09),Vector2i.UP,title,UI.WHITE)
-	_sign(_point(c+Vector2i(1-half,0))+Vector3(-0.09,2.45,-0.5),Vector2i.LEFT,title,UI.WHITE)
-	var tube:=Props.box(_props,Vector3(1.4,0.04,0.4),_point(c)+Vector3(0,TALL-0.02,0),Color.WHITE)
-	var glow:=StandardMaterial3D.new()
-	glow.emission_enabled=true
-	glow.emission=Color("fff3dc")
-	glow.emission_energy_multiplier=1.4
-	tube.material_override=glow
-	var lamp:=OmniLight3D.new()
-	lamp.position=_point(c)+Vector3(0,TALL-0.5,0)
-	lamp.light_color=Color("fff0d6")
-	lamp.light_energy=0.9
-	lamp.omni_range=6.5
-	# El reflejo del tubo revela el acabado de pisos y muebles.
-	lamp.light_specular=1.0
-	lamp.light_size=0.3
-	_props.add_child(lamp)
+	var accent:=Color(TINTS[plan.firm().floor[room]])
+	_hang(Props.plate(title,accent),_point(c+Vector2i(0,1-half))+Vector3(-0.5,2.43,-0.07),Vector2i.UP)
+	_hang(Props.plate(title,accent),_point(c+Vector2i(1-half,0))+Vector3(-0.07,2.43,-0.5),Vector2i.LEFT)
+	_add_lamp(c,true)
 
 func _add_ceiling() -> void:
 	var cells:=[]
@@ -302,9 +317,8 @@ func _add_ceiling() -> void:
 	for i in cells.size():many.set_instance_transform(i,Transform3D(Basis.IDENTITY,_point(cells[i])+Vector3(0,TALL+0.1,0)))
 	var material:=ShaderMaterial.new()
 	material.shader=Floor
-	material.set_shader_parameter("kind",4)
+	material.set_shader_parameter("kind",8)
 	material.set_shader_parameter("tint",Color("e6e8ee"))
-	material.set_shader_parameter("polish",0.0)
 	var node:=MultiMeshInstance3D.new()
 	node.multimesh=many
 	node.material_override=material

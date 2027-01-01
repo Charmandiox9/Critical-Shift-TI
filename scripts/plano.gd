@@ -60,6 +60,11 @@ func staff_cell(room:int) -> Vector2i:
 func asset(id:int) -> String:
  return COMMON[id] if id<COMMON.size() else firm().exclusive[id-COMMON.size()]
 
+# Muebles de una sala que aún no abre, para verlos tras el vidrio: [nombre del recurso, casilla].
+func stored(room:int) -> Array:
+ var items:Array=firm().items[room]
+ return range(items.size()).map(func(j):return [asset(items[j]),item_cell(room,j)])
+
 # Paredes y muebles: [nombre del recurso, casilla, es pared].
 func pieces() -> Array:
  var result:=[]

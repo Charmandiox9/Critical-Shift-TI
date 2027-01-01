@@ -7,6 +7,7 @@ const Props=preload("res://scripts/muebles_3d.gd")
 const Floor=preload("res://assets/oficina/suelo_3d.gdshader")
 const BASE="res://assets/oficina/"
 const Persona=preload("res://scripts/persona_3d.gd")
+const Mirror=preload("res://scripts/espejo.gd")
 const TINTS=["93a9c4","e6b07c","cfdbe2","64749a","e4dfd2","93c4b0","cbd8dc","d99a70"]
 # Una casilla son 32 px en horizontal con la cámara a 45°: a esta escala el pixel art calza exacto.
 const PIXEL=1.0/45.2548
@@ -24,6 +25,7 @@ var _overlay:=CanvasLayer.new()
 var _marker:=Label.new()
 var _speed:=Vector2.ZERO
 var _look:=Vector3.ZERO
+var _mirror:SubViewport
 var _target:=Vector2i.ZERO
 var _gear:Dictionary={}
 var _alarms:Dictionary={}
@@ -61,12 +63,7 @@ func _light() -> void:
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("a9b9ea")
 	env.ambient_light_energy=0.55
-	env.ssao_enabled=true
-	env.ssao_radius=0.6
-	env.ssao_intensity=2.2
-	env.glow_enabled=true
-	env.glow_intensity=0.5
-	env.glow_hdr_threshold=1.05
+	_finish(env)
 	world.environment=env
 	add_child(world)
 	var sun:=DirectionalLight3D.new()
@@ -74,10 +71,48 @@ func _light() -> void:
 	sun.light_color=Color("ffe3bd")
 	sun.light_energy=0.95
 	sun.shadow_enabled=true
-	sun.shadow_blur=1.4
+	_soften(sun)
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance=70
 	add_child(sun)
+
+# Acabado de la imagen, igual en las dos vistas 3D. «Gráficos: alta» suma luz rebotada y el espejo del piso.
+func _finish(env:Environment) -> void:
+	env.tonemap_mode=Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure=1.12
+	env.tonemap_white=6.0
+	# Oclusión: rincones y patas de muebles se oscurecen, también un poco bajo luz directa.
+	env.ssao_enabled=true
+	env.ssao_radius=0.8
+	env.ssao_intensity=3.2
+	env.ssao_light_affect=0.2
+	env.ssil_enabled=P.values.rich
+	env.ssil_radius=2.5
+	env.ssil_intensity=0.8
+	# Resplandor solo de lo que emite luz.
+	env.glow_enabled=true
+	env.glow_normalized=true
+	env.glow_blend_mode=Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.glow_intensity=0.3
+	env.glow_bloom=0.0
+	env.glow_hdr_threshold=1.15
+	env.glow_hdr_scale=1.0
+	env.glow_hdr_luminance_cap=2.5
+	for level in 7:env.set_glow_level(level,[0.0,0.6,1.0,0.7,0.35,0.0,0.0][level])
+	RenderingServer.sub_surface_scattering_set_quality(RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_HIGH if P.values.rich else RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_LOW)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH if P.values.rich else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	# Bordes sin dientes de sierra.
+	get_viewport().msaa_3d=Viewport.MSAA_4X if P.values.rich else Viewport.MSAA_DISABLED
+	get_viewport().screen_space_aa=Viewport.SCREEN_SPACE_AA_DISABLED if P.values.rich else Viewport.SCREEN_SPACE_AA_FXAA
+	if P.values.rich:
+		_mirror=Mirror.new()
+		_mirror.setup(_camera,env)
+		add_child(_mirror)
+
+# Sombra nítida junto al objeto y más difusa a medida que se aleja, como la del sol.
+func _soften(sun:DirectionalLight3D) -> void:
+	sun.light_angular_distance=1.6
+	sun.shadow_blur=1.3
 
 # --- Sede ---
 
@@ -274,6 +309,9 @@ func _hit(body:PhysicsBody3D,area:Vector3) -> void:
 	shape.position.y=area.y/2
 	body.add_child(shape)
 
+func _floor_kind(c:Vector2i) -> int:
+	return plan.floor_kind(c)
+
 func _add_floor() -> void:
 	var groups:={}
 	var area:Vector2i=plan.size()
@@ -281,7 +319,7 @@ func _add_floor() -> void:
 		for y in area.y:
 			var c:=Vector2i(x,y)
 			if plan.zone(c)<0:continue
-			var kind:int=plan.floor_kind(c)
+			var kind:int=_floor_kind(c)
 			if not groups.has(kind):groups[kind]=[]
 			groups[kind].append(c)
 	var slab:=BoxMesh.new()
@@ -300,6 +338,10 @@ func _add_floor() -> void:
 		var node:=MultiMeshInstance3D.new()
 		node.multimesh=many
 		node.material_override=material
+		node.layers=Mirror.FLOOR_LAYER
+		if _mirror!=null:
+			material.set_shader_parameter("mirrored",true)
+			material.set_shader_parameter("mirror",_mirror.get_texture())
 		_props.add_child(node)
 
 func _add_piece(asset:String,c:Vector2i,is_wall:bool) -> void:
