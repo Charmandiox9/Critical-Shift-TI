@@ -1,27 +1,52 @@
 # Critical Shift: TI
 
-Prototipo inicial de un juego de simulación narrativa sobre soporte técnico en una oficina.
+Simulador isométrico de soporte TI para Godot 4.4.1. Alex recorre cuatro empresas, investiga incidencias y negocia su próximo contrato.
 
-## Requisitos
+## Empezar
 
-- Godot 4.4 o posterior
+Importa `project.godot` y pulsa **F5**. Elige **Nueva partida** o **Continuar**. Si ya existe una carrera, el juego pide confirmación antes de reemplazarla. Al cargar vuelves a la oficina de TI con tu investigación en curso.
 
-## Ejecutar
+Pulsa **Esc** para pausar, ajustar opciones o guardar y volver al menú. Si estás en la consola o en un diálogo, Esc cierra primero ese panel.
 
-Abre esta carpeta como proyecto en Godot o importa `project.godot`. La escena inicial presenta tres tickets de prueba para validar el flujo de atención.
+## Escritorio de Alex
 
-## Estado actual
+Acércate al PC de TI y pulsa **E** o usa el botón **PC de Alex**. Si el equipo que debes reparar está en el mismo lugar, **E** da prioridad al encargo marcado. El botón sigue abriendo el escritorio.
 
-- Proyecto Godot independiente.
-- Interfaz inicial y ciclo básico de tickets.
-- Tres incidentes de muestra.
-- Estructura preparada para ampliar escenas, datos y recursos.
+- **Tickets** muestra los encargos recibidos. Abre uno en cola o en pausa y pulsa **Atender ahora** para cambiar el objetivo. Conservas las preguntas, el diagnóstico, las pruebas y el borrador de consola de cada caso.
+- **Correo** contiene el resumen de operaciones y las solicitudes de los usuarios. Puedes confirmar la recepción y abrir el ticket asociado. Las respuestas se guardan con la partida.
+- Para casos remotos, pregunta en **Chat**, revisa **Registros** y ejecuta dos pruebas distintas en **Consola**. Compara los resultados antes de elegir una causa y una solución. Los comandos se simulan dentro del juego.
+- **Manual** muestra los comandos disponibles y permite consultar las notas del caso remoto. Los atajos predeterminados son **F1** y **F2**.
 
-El prototipo todavía no implementa exploración por habitaciones, selección de herramientas, sistema de días ni guardado.
+Arrastra una ventana por su barra superior. Pulsa **−** para minimizarla, usa la barra de tareas para recuperarla o pulsa **×** para cerrarla. **Escritorio** minimiza todas las ventanas. **Esc** vuelve a la oficina.
 
-## Estructura
+## Llegadas y plazos
 
-- `scenes/` escenas Godot.
-- `scripts/` lógica de juego en GDScript.
-- `data/` datos de incidentes y configuración.
-- `assets/` arte, audio y fuentes.
+Cada jornada trae tres tickets. El primero llega al empezar, el segundo entre los 30 y 45 segundos y el último entre los 65 y 90 segundos. Si no quedan solicitudes disponibles, abre Tickets y pulsa **Adelantar hasta el próximo ticket**.
+
+| Urgencia | Plazo desde la llegada |
+| --- | --- |
+| Urgente | 2 minutos |
+| Alta | 4 minutos |
+| Normal | 6 minutos |
+
+Los avisos aparecen al recibir el ticket, cuando quedan 30 segundos y al vencer el plazo. El reloj sigue avanzando al investigar, conversar y cambiar de caso. Se detiene al pausar la partida o salir del juego. Un ticket vencido se puede resolver y resta 5 puntos al cerrarlo. La bandeja muestra el tiempo total desde que llegó hasta que se cerró.
+
+## Cierre de jornada
+
+Tras resolver los tres tickets, vuelve al centro de TI o usa **Cerrar jornada** en el escritorio. Revisa los tiempos, la satisfacción por usuario y el aumento estimado. Al quinto día, abre **Correo** en el PC de Alex para comparar las condiciones, negociar el sueldo y firmar o rechazar cada oferta. [Cómo se calcula el desempeño](CARRERA.md#evaluación-y-movilidad).
+
+## Configuración
+
+- **General** permite elegir español o inglés. El manual y la consola usan los comandos del idioma elegido.
+- **Audio** controla el volumen general, los efectos y el ambiente por separado. El botón de silencio de la partida usa la misma preferencia que el menú.
+- **Gráficos** permite ajustar el límite de FPS, la sincronización vertical, el zoom y la animación ambiental.
+- **Pantalla** usa la resolución del monitor en pantalla completa. En ventana puedes elegir entre cuatro tamaños que se ajustan al espacio disponible. Al aplicar, se muestra el tamaño real. Si ejecutas el juego integrado en Godot, desactiva la integración para probar el cambio de ventana.
+- **Teclas** permite reasignar el movimiento, correr, interactuar, consultar el manual y las notas, y elegir las siete herramientas. Si eliges una tecla ocupada, las dos acciones intercambian sus teclas. Las flechas siguen disponibles para caminar.
+
+**Aplicar y volver** guarda las preferencias en `user://settings.cfg`. **Cancelar** descarta los cambios. La partida se guarda por separado en `user://carrera_1.json`.
+
+## Escenas y guías
+
+- [Carrera de Alex](CARRERA.md) explica el recorrido, los controles predeterminados y la progresión.
+- [Misiones](MISIONES.md) detalla los casos de soporte.
+- F6 ejecuta directamente la escena abierta. Usa `scenes/carrera.tscn` para la carrera o `scenes/main.tscn` para la demostración original de tres tickets.
