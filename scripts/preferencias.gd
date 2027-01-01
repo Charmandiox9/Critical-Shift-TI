@@ -22,7 +22,7 @@ static func init_settings() -> void:
  apply(true)
 
 static func embedded() -> bool:
- return "--wid" in OS.get_cmdline_args()
+ return Engine.is_embedded_in_editor()
 
 static func audio() -> void:
  for pair in [["Master","master"],["Effects","fx"],["Office","ambient"]]:

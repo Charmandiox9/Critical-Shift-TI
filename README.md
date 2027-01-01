@@ -46,7 +46,7 @@ Tras resolver todos los tickets, vuelve al centro de TI o usa **Cerrar jornada**
 - **General** permite elegir español o inglés. El manual y la consola usan los comandos del idioma elegido.
 - **Audio** controla el volumen general, los efectos y el ambiente por separado. El botón de silencio de la partida usa la misma preferencia que el menú.
 - **Gráficos** permite ajustar el límite de FPS, la sincronización vertical, el zoom y la animación ambiental.
-- **Pantalla** usa la resolución del monitor en pantalla completa. En ventana puedes elegir entre cuatro tamaños que se ajustan al espacio disponible. Al aplicar, se muestra el tamaño real. Si ejecutas el juego integrado en Godot, desactiva la integración para probar el cambio de ventana.
+- **Pantalla** usa la resolución del monitor en pantalla completa. En ventana puedes elegir entre cuatro tamaños que se ajustan al espacio disponible. Al aplicar, se muestra el tamaño real. Con F5, Godot muestra el juego dentro del editor y bloquea estos cambios: usa **Aplicar y abrir en su propia ventana**, o desmarca **Embed Game on Next Play** en la pestaña Game del editor.
 - **Teclas** permite reasignar el movimiento, correr, interactuar, consultar el manual y las notas, y elegir las siete herramientas. Si eliges una tecla ocupada, las dos acciones intercambian sus teclas. Las flechas siguen disponibles para caminar.
 
 **Aplicar y volver** guarda las preferencias en `user://settings.cfg`. **Cancelar** descarta los cambios. La partida se guarda por separado en `user://carrera_1.json`.

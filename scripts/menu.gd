@@ -313,8 +313,9 @@ func options(tab:int) -> void:
 			select(tr2("Tamaño de ventana","Window size"),"size",[0,1,2,3],["960 × 540","1280 × 720","1600 × 900","1920 × 1080"])
 			label(page,display_status(),16,MINT)
 			var msg:=tr2("La ventana se ajusta al espacio disponible. Pantalla completa usa la resolución del monitor.","Window size fits the available desktop. Fullscreen uses the monitor resolution.")
-			if P.embedded():msg=tr2("Godot controla la ventana integrada. Desactiva la integración en Juego para cambiar el tamaño.","Godot controls the embedded window. Disable embedding in Game to resize it.")
-			label(page,msg,16,SOFT)
+			if P.embedded():msg=tr2("El juego está dentro del editor de Godot, que no permite cambiar la pantalla. Aplica tus ajustes y ábrelo en su propia ventana para verlos.","The game is running inside the Godot editor, which locks the display. Apply your settings and open the game in its own window to see them.")
+			label(page,msg,16,SOFT).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			if P.embedded():button(page,tr2("Aplicar y abrir en su propia ventana","Apply and open in its own window"),open_window,true,UI.Glyph.WINDOW)
 		4:
 			keys_view()
 	if tab!=4:
@@ -384,6 +385,15 @@ func display_status() -> String:
 	var mode:=tr2("Pantalla completa","Fullscreen") if full else tr2("Ventana","Windowed")
 	if P.embedded():mode=tr2("Integrado en Godot","Embedded in Godot")
 	return "%s   ·   %d × %d"%[mode,actual.x,actual.y]
+
+# Solo dentro del editor: guarda todo y abre el mismo proyecto fuera de él.
+func open_window() -> int:
+	P.apply()
+	P.persist()
+	if paused:game.save()
+	var pid:=OS.create_process(OS.get_executable_path(),["--path",ProjectSettings.globalize_path("res://")])
+	if pid>0:get_tree().quit()
+	return pid
 
 func apply_settings() -> void:
 	var old_mode:=DisplayServer.window_get_mode()
