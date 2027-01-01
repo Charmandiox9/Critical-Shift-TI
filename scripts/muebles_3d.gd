@@ -69,7 +69,54 @@ static func make(asset:String) -> Node3D:
 		"ventana_izq":wall(root,false,true)
 		"ventana_der":wall(root,true,true)
 		_:block(root,asset)
+	bake(root,true)
 	return root
+
+# Une las cajas opacas en una sola malla con el color en los vértices: se dibujan de una vez.
+# Vidrios, pantallas y luces quedan aparte. Con deep incluye también los grupos internos.
+static func bake(root:Node3D,deep:bool) -> void:
+	var points:=PackedVector3Array()
+	var normals:=PackedVector3Array()
+	var colors:=PackedColorArray()
+	var order:=PackedInt32Array()
+	for node in root.find_children("*","MeshInstance3D",deep,false):
+		var m:=node.material_override as StandardMaterial3D
+		if m==null or m.emission_enabled or m.albedo_color.a<1.0 or m.roughness<0.8:continue
+		var place:Transform3D=node.transform
+		var up:Node=node.get_parent()
+		while up!=root:
+			place=up.transform*place
+			up=up.get_parent()
+		var data:Array=node.mesh.surface_get_arrays(0)
+		var base:=points.size()
+		points.append_array(place*data[Mesh.ARRAY_VERTEX])
+		normals.append_array(Transform3D(place.basis.inverse().transposed(),Vector3.ZERO)*data[Mesh.ARRAY_NORMAL])
+		var tint:=PackedColorArray()
+		tint.resize(points.size()-base)
+		tint.fill(m.albedo_color)
+		colors.append_array(tint)
+		for i in data[Mesh.ARRAY_INDEX]:order.append(base+i)
+		node.free()
+	if points.is_empty():return
+	for i in normals.size():normals[i]=normals[i].normalized()
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=points
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_COLOR]=colors
+	arrays[Mesh.ARRAY_INDEX]=order
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	if not _paints.has("vertices"):
+		var coat:=StandardMaterial3D.new()
+		coat.vertex_color_use_as_albedo=true
+		coat.vertex_color_is_srgb=true
+		coat.roughness=0.85
+		_paints["vertices"]=coat
+	var whole:=MeshInstance3D.new()
+	whole.mesh=mesh
+	whole.material_override=_paints["vertices"]
+	root.add_child(whole)
 
 static func legs(root:Node3D,w:float,d:float,h:float,color:Color) -> void:
 	for x in [-1,1]:

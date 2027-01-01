@@ -19,7 +19,8 @@ func _ready() -> void:
 	_camera.near=0.05
 	_camera.far=90
 	set_zoom(P.values.zoom)
-	_anim.hide()
+	# De Alex solo queda la sombra.
+	for mesh in _alex.find_children("*","MeshInstance3D",true,false):mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	for node in [_cross,_prompt]:
 		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		_overlay.add_child(node)
@@ -140,6 +141,7 @@ func _guest_at(c:Vector2i) -> bool:
 	return is_instance_valid(_guest) and _cell(_guest.position)==c
 
 func refresh() -> void:
+	_watch()
 	var view:=get_viewport().get_visible_rect().size
 	var ready:bool=reaches(_target) and room()==plan.zone(_target)
 	_cross.size=Vector2.ONE*(10 if ready else 6)
@@ -215,6 +217,7 @@ func _panel(at:Vector3,along_x:bool,kind:String) -> Node3D:
 	var model:=Node3D.new()
 	body.add_child(model)
 	Props.panel(model,not along_x,kind,TALL)
+	Props.bake(model,false)
 	if kind!="dintel":_hit(body,Vector3(1.0,TALL,0.2) if along_x else Vector3(0.2,TALL,1.0))
 	return body
 
@@ -302,16 +305,13 @@ func _add_ceiling() -> void:
 	node.material_override=material
 	_props.add_child(node)
 
-# Los dibujos de siempre, a tamaño real, de pie y girando hacia la cámara.
-func _person(holder:Node3D,id:int) -> AnimatedSprite3D:
-	var sprite:=super(holder,id)
-	sprite.rotation=Vector3.ZERO
-	sprite.position=Vector3.ZERO
-	sprite.offset=Vector2(0,20)
-	sprite.pixel_size=1.65/40.0
-	sprite.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+# A tamaño real y con la cabeza algo más chica que desde arriba.
+func _person(holder:Node3D,id:int) -> Persona:
+	var person:=super(holder,id)
+	person.scale=Vector3(1.5,1.72,1.5)
+	person.head.scale=Vector3(0.86,0.8,0.86)
 	if id>0:
 		var body:=StaticBody3D.new()
 		holder.add_child(body)
-		_hit(body,Vector3(0.45,1.6,0.45))
-	return sprite
+		_hit(body,Vector3(0.5,1.6,0.5))
+	return person

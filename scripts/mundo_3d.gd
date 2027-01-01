@@ -6,7 +6,7 @@ const UI=preload("res://scripts/interfaz.gd")
 const Props=preload("res://scripts/muebles_3d.gd")
 const Floor=preload("res://assets/oficina/suelo_3d.gdshader")
 const BASE="res://assets/oficina/"
-const PERSONAS=preload("res://scripts/plano.gd").PEOPLE
+const Persona=preload("res://scripts/persona_3d.gd")
 const TINTS=["93a9c4","e6b07c","cfdbe2","64749a","e4dfd2","93c4b0","cbd8dc","d99a70"]
 # Una casilla son 32 px en horizontal con la cámara a 45°: a esta escala el pixel art calza exacto.
 const PIXEL=1.0/45.2548
@@ -18,11 +18,10 @@ const BRAKE=48.0
 var plan
 var _props:Node3D
 var _player:=CharacterBody3D.new()
-var _anim:AnimatedSprite3D
+var _alex:Persona
 var _camera:=Camera3D.new()
 var _overlay:=CanvasLayer.new()
 var _marker:=Label.new()
-var _facing:="sureste"
 var _speed:=Vector2.ZERO
 var _look:=Vector3.ZERO
 var _target:=Vector2i.ZERO
@@ -38,7 +37,8 @@ func _ready() -> void:
 	add_child(_player)
 	_player.motion_mode=CharacterBody3D.MOTION_MODE_FLOATING
 	_hit(_player,Vector3(0.36,1.0,0.36))
-	_anim=_person(_player,0)
+	_alex=_person(_player,0)
+	_alex.heading=PI/2
 	# La cámara mira 30° hacia abajo desde la esquina cercana: la proporción 2:1 del juego 2D.
 	_camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	_camera.rotation_degrees=Vector3(-30,45,0)
@@ -133,23 +133,21 @@ func meters(c:Vector2i) -> int:
 
 func pose(action:String) -> void:
 	if action=="teclear":_speed=Vector2.ZERO
-	_anim.play(action+"_"+_facing)
+	# Al trabajar mira el equipo; el escritorio propio está donde apunta la marca.
+	if action in ["usar","teclear"] and _alex.action!=action:_alex.turn_to(_player.position,_point(_target))
+	_alex.act(action)
 
 # v llega en direcciones de pantalla: arriba es arriba. En casillas eso es una diagonal.
 func _heading(v:Vector2) -> Vector2:
 	return Vector2(v.x+v.y,v.y-v.x)*0.70711
 
-# Los dibujos solo miran en diagonal: al ir recto se conserva el último lado.
-func _face(v:Vector2) -> void:
-	var south:=_facing.begins_with("sur") if absf(v.y)<0.1 else v.y>0
-	var east:=_facing.ends_with("este") and not _facing.ends_with("oeste") if absf(v.x)<0.1 else v.x>0
-	_facing=("sur" if south else "nor")+("este" if east else "oeste")
-
 func walk(v:Vector2,running:bool,busy:bool) -> bool:
 	var before:=_player.position
 	var delta:=get_physics_process_delta_time()
-	if v!=Vector2.ZERO:_face(v)
-	_anim.speed_scale=1.5 if running else 1.0
+	if v!=Vector2.ZERO:
+		var way:=_heading(v)
+		_alex.heading=atan2(way.x,way.y)
+	_alex.speed_scale=1.5 if running else 1.0
 	pose("usar" if busy else ("caminar" if v!=Vector2.ZERO else "reposo"))
 	var goal:=_heading(v)*(RUN if running else WALK)
 	_speed=_speed.move_toward(goal,(BRAKE if v==Vector2.ZERO else PUSH)*delta)
@@ -173,6 +171,7 @@ func where() -> Vector2:
 	return Vector2(_player.position.x,_player.position.z)
 
 func refresh() -> void:
+	_watch()
 	# Las paredes entre la cámara y Alex se aclaran.
 	for wall in _walls:
 		var gap:=wall.position-_player.position
@@ -331,29 +330,22 @@ func _fade(wall:Node3D,amount:float) -> void:
 func _add_person(id:int,c:Vector2i) -> void:
 	var holder:=Node3D.new()
 	_props.add_child(holder)
-	holder.position=_point(c)
+	# Un poco a la izquierda para no pisar el mueble de al lado.
+	holder.position=_point(c)+Vector3(-0.15,0,0)
 	_people[id]=holder
-	_person(holder,id).play("reposo_suroeste")
+	_person(holder,id)
 
-func _person(holder:Node3D,id:int) -> AnimatedSprite3D:
-	var sprite:=AnimatedSprite3D.new()
-	sprite.sprite_frames=load(BASE+PERSONAS[id]+".tres")
-	sprite.pixel_size=PIXEL
-	sprite.offset=Vector2(0,20)
-	sprite.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	sprite.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
-	sprite.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# De cara a la cámara y un poco adelantado, para que el piso no le corte los pies.
-	sprite.rotation_degrees=Vector3(-30,45,0)
-	sprite.position=sprite.basis.z*0.35
-	holder.add_child(sprite)
-	# La sombra la da un cuerpo invisible: la del dibujo plano saldría torcida.
-	var shade:=MeshInstance3D.new()
-	var body:=CapsuleMesh.new()
-	body.radius=0.2
-	body.height=0.95
-	shade.mesh=body
-	shade.position.y=0.5
-	shade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	holder.add_child(shade)
-	return sprite
+func _person(holder:Node3D,id:int) -> Persona:
+	var person:=Persona.new()
+	person.name="Persona"
+	person.setup(id)
+	person.scale=Vector3.ONE*0.98
+	holder.add_child(person)
+	return person
+
+# Cada persona se gira hacia Alex cuando se acerca y después vuelve a lo suyo.
+func _watch() -> void:
+	for holder in _people.values():
+		var person:Persona=holder.get_node("Persona")
+		if holder.position.distance_to(_player.position)<2.6:person.turn_to(holder.position,_player.position)
+		else:person.heading=0.0
