@@ -26,7 +26,10 @@ const FEET={"nexo_mesa":Vector2(1.3,0.7),"soporte":Vector2(1.3,0.7),"nexo_jardin
 	"impresora":Vector2(0.8,0.65),"rack":Vector2(0.8,0.85),"switch":Vector2(0.8,0.85),
 	"prisma_mesa":Vector2(1.4,0.75),"prisma_camara":Vector2(0.9,0.7),"prisma_foco":Vector2(0.8,0.7),
 	"prisma_altavoz":Vector2(0.72,0.62),"prisma_mezcla":Vector2(1.4,0.75),"prisma_neon":Vector2(1.2,0.4),
-	"prisma_sofa":Vector2(1.45,0.85),"prisma_panel":Vector2(1.2,0.44)}
+	"prisma_sofa":Vector2(1.45,0.85),"prisma_panel":Vector2(1.2,0.44),
+	"nodo_rack":Vector2(0.88,0.85),"nodo_fibra":Vector2(0.88,0.88),"nodo_disco":Vector2(0.88,0.85),
+	"nodo_noc":Vector2(1.4,0.75),"nodo_ups":Vector2(0.88,0.85),"nodo_aire":Vector2(0.88,0.88),
+	"nodo_baliza":Vector2(0.62,0.62),"nodo_red":Vector2(1.3,0.3)}
 # Mallas y materiales compartidos: Godot dibuja juntos los que se repiten.
 static var _boxes:Dictionary={}
 static var _paints:Dictionary={}
@@ -111,7 +114,7 @@ static func _shape(root:Node3D,asset:String) -> void:
 		"ventana_der":wall(root,true,true)
 		_:
 			# Se cargan aquí porque esos guiones heredan de este.
-			if not ["ruta","prisma"].any(func(firm):return load("res://scripts/muebles_%s.gd"%firm).build(root,asset)):block(root,asset)
+			if not ["ruta","prisma","nodo"].any(func(firm):return load("res://scripts/muebles_%s.gd"%firm).build(root,asset)):block(root,asset)
 
 # Une las cajas opacas en una sola malla con el color en los vértices: se dibujan de una vez.
 # Las luces se unen por color; vidrios y pantallas quedan aparte. Con deep incluye los grupos internos.

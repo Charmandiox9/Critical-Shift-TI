@@ -98,7 +98,7 @@ func run() -> void:
 	if "fp" in args:scene="res://scenes/carrera_fp.tscn"
 	await open_game()
 	if part=="reglas":await rules()
-	else:cases(int(part))
+	else:await cases(int(part))
 	check(finished,"la parte se cortó antes de terminar")
 	close_game()
 	DirAccess.remove_absolute("user://carrera_1.json")
@@ -112,6 +112,8 @@ func cases(firm:int) -> void:
 		var day:=int(key%25/5)+1
 		var options:Array=g.desk.CASES[key] if key in g.Guide.REMOTE else g.Guide.CAUSES[key]
 		for cause in options:
+			# Un cuadro entre casos, como al jugar: si no, Godot nunca borra las oficinas anteriores.
+			await process_frame
 			start(company,day,others(key))
 			solve(key,cause)
 			played+=1
