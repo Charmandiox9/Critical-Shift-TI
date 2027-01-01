@@ -1,6 +1,6 @@
 shader_type spatial;
 // Muebles, muros y personas. El color viene en los vértices y su alfa dice de qué es:
-// 0 liso, 0.25 / 0.5 / 0.75 madera con la veta en X / Y / Z, 1 tela.
+// 0 mate, 1 / 2 / 3 madera con la veta en X / Y / Z, 4 tela, 5 metal o plástico, 6 mueble pintado (en octavos).
 #include "res://assets/oficina/ruido.gdshaderinc"
 // Lo que camina usa su propio espacio, para que el dibujo no resbale por el cuerpo.
 uniform bool moving = false;
@@ -39,7 +39,7 @@ void fragment() {
 	vec2 p = floor(flat_uv * 32.0) / 32.0;
 	// Cada plano recibe otra parte del ruido: dos cajones juntos no salen iguales.
 	p += floor(depth * 8.0) * vec2(3.7, 1.9);
-	int kind = int(round(COLOR.a * 4.0));
+	int kind = int(round(COLOR.a * 8.0));
 	int grain_axis = kind - 1;
 	int along = grain_axis == axis ? 2 : ((axis == 0 && grain_axis == 2) || (axis != 0 && grain_axis == 0) ? 0 : 1);
 	float shade = tone(p, kind, along, near);
@@ -58,5 +58,14 @@ void fragment() {
 	vec3 bent = normalize(out_dir - (right * slope.x + up * slope.y) * 2.2 * relief * near);
 	NORMAL = normalize(mat3(VIEW_MATRIX) * (moving ? MODEL_NORMAL_MATRIX * bent : bent));
 	ALBEDO = COLOR.rgb * shade;
-	ROUGHNESS = clamp(0.85 + (1.0 - shade) * 0.5, 0.6, 1.0);
+	// Mapa de aspereza: el acabado de cada material, con roces y zonas gastadas que brillan distinto.
+	float smudge = layers(p * 3.1 + 71.0) - 0.5;
+	float rough = 0.92;
+	if (kind >= 1 && kind <= 3) rough = (along == 2 ? 0.85 : 0.5) + (1.0 - shade) * 1.1 + smudge * 0.4;
+	else if (kind == 4) rough = 0.97;
+	else if (kind == 5) rough = 0.4 + smudge * 0.5 + (hash(vec2(p.y * 32.0, 7.0)) - 0.5) * 0.12 * near;
+	else if (kind == 6) rough = 0.52 + smudge * 0.5;
+	else rough += smudge * 0.15;
+	// Lejos el brillo fino se promedia para que no titile.
+	ROUGHNESS = clamp(mix(max(rough, 0.6), rough, near), 0.25, 1.0);
 }

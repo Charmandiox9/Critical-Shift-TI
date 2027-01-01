@@ -43,7 +43,11 @@ static func paint(color:Color,rough:=0.85) -> StandardMaterial3D:
 		var m:=StandardMaterial3D.new()
 		m.albedo_color=color
 		m.roughness=rough
-		if color.a<1.0:m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		if color.a<1.0:
+			m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			# El vidrio refleja apenas: las lámparas no deben verse como un sol en la ventana.
+			m.roughness=maxf(rough,0.45)
+			m.metallic_specular=0.15
 		_paints[key]=m
 	return _paints[key]
 
@@ -172,9 +176,12 @@ static func _merge(root:Node3D,nodes:Array,coat:Material) -> void:
 
 # De qué es cada caja, según su color: ver superficie.gdshader. La veta sigue el lado más largo.
 static func _stuff(color:Color,size:Vector3,moving:bool) -> float:
-	if moving:return 1.0 if color.s>0.3 and (color.h>0.14 or color.s>0.6) else 0.0
-	if color.h<0.04 or color.h>0.12 or color.s<0.35 or color.v<0.3:return 0.0
-	return [0.25,0.5,0.75][size.abs().max_axis_index()]
+	if moving:return 0.5 if color.s>0.3 and (color.h>0.14 or color.s>0.6) else 0.0
+	if color.h>0.04 and color.h<0.12 and color.s>0.35 and color.v>0.3:return (1+size.abs().max_axis_index())/8.0
+	# Grises azulados y tonos muy oscuros: metal o plástico. Las hojas quedan mate.
+	if color.v<0.3 or (color.h>0.5 and color.h<0.7 and color.s<0.45):return 0.625
+	if color.is_equal_approx(LEAF) or color.is_equal_approx(LEAF_DARK):return 0.0
+	return 0.75 if color.s>0.4 else 0.0
 
 static func legs(root:Node3D,w:float,d:float,h:float,color:Color) -> void:
 	for x in [-1,1]:

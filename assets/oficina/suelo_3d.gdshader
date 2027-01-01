@@ -4,6 +4,8 @@ shader_type spatial;
 uniform int kind = 0;
 uniform vec3 tint : source_color = vec3(0.7);
 uniform float relief = 1.0;
+// 1 piso encerado, 0 mate como el cielo raso.
+uniform float polish = 1.0;
 varying vec3 place;
 varying vec3 facing;
 
@@ -57,7 +59,11 @@ void fragment() {
 	NORMAL = normalize(mat3(VIEW_MATRIX) * out_dir);
 	// Desgaste amplio, que cruza las casillas y rompe la repetición.
 	float wear = layers(p * 0.6) - 0.5;
-	float rough = (kind == 2 || kind == 4) ? 0.55 : 0.9;
+	// Mapa de aspereza: baldosa pulida, madera barnizada y placas satinadas. Lo hundido no brilla.
+	float finish = kind == 1 || kind == 7 ? 0.46 : (kind == 3 ? 0.6 : 0.5);
+	float scuff = layers(p * 2.4 + 53.0) - 0.5;
+	float rough = finish - wear * 0.5 + scuff * 0.35 + clamp(0.97 - shade, 0.0, 0.3) * 2.2;
+	rough = mix(0.95, mix(max(rough, 0.5), rough, near), polish);
 	ALBEDO = tint * shade * (1.0 + wear * 0.3);
-	ROUGHNESS = clamp(rough - wear * 0.35, 0.35, 1.0);
+	ROUGHNESS = clamp(rough, 0.22, 1.0);
 }

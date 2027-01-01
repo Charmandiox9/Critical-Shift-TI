@@ -283,7 +283,9 @@ func _add_room(room:int) -> void:
 	lamp.light_color=Color("fff0d6")
 	lamp.light_energy=0.9
 	lamp.omni_range=6.5
-	lamp.light_specular=0.0
+	# El reflejo del tubo revela el acabado de pisos y muebles.
+	lamp.light_specular=1.0
+	lamp.light_size=0.3
 	_props.add_child(lamp)
 
 func _add_ceiling() -> void:
@@ -302,6 +304,7 @@ func _add_ceiling() -> void:
 	material.shader=Floor
 	material.set_shader_parameter("kind",4)
 	material.set_shader_parameter("tint",Color("e6e8ee"))
+	material.set_shader_parameter("polish",0.0)
 	var node:=MultiMeshInstance3D.new()
 	node.multimesh=many
 	node.material_override=material
