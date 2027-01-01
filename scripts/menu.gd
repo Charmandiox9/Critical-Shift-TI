@@ -1,0 +1,415 @@
+extends CanvasLayer
+const Skyline=preload("res://scripts/skyline.gd")
+const UI=preload("res://scripts/interfaz.gd")
+
+const P=preload("res://scripts/preferencias.gd")
+const HOME="res://scenes/menu.tscn"
+const GAME="res://scenes/carrera.tscn"
+const SAVE="user://carrera_1.json"
+const MINT=Color("72f0cd")
+const WHITE=Color("f5f5ff")
+const SOFT=Color("adb7d7")
+var root:Control
+var page:VBoxContainer
+var capture:Button
+var bindings_grid:GridContainer
+var pending:=-1
+var size_selector:OptionButton
+var section:=-1
+var paused:=false
+var previous:Dictionary
+var game
+var restore_focus:Control
+var home:=false
+
+func _ready() -> void:
+	process_mode=Node.PROCESS_MODE_ALWAYS
+	layer=100
+	P.init_settings()
+	call_deferred("detect_scene")
+
+func detect_scene() -> void:
+	var current=get_tree().current_scene
+	if current and current.scene_file_path==HOME:show_home()
+
+func tr2(es:String,en:String) -> String:
+	return en if P.values.en else es
+
+func label(parent:Node,text:String,size:int=18,color:Color=WHITE) -> Label:
+	var l:=Label.new()
+	l.text=text
+	l.add_theme_font_size_override("font_size",size)
+	l.add_theme_color_override("font_color",color)
+	parent.add_child(l)
+	return l
+
+func button(parent:Node,text:String,fn:Callable,accent:=false,index:=-1) -> Button:
+	var b:=Button.new()
+	b.text=text
+	UI.button(b,accent,index)
+	b.pressed.connect(fn)
+	parent.add_child(b)
+	return b
+
+func clear_view() -> void:
+	pending=-1
+	if is_instance_valid(root):
+		remove_child(root)
+		root.queue_free()
+	root=null
+
+func frame(settings:=false,compact:=false) -> void:
+	clear_view()
+	root=Control.new()
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bg:=ColorRect.new()
+	bg.color=Color("111522") if home else Color("090d1adf")
+	root.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var skyline:=Skyline.new()
+	skyline.setup(root,2 if settings else 0,settings or not home)
+	if not home:skyline.modulate.a=0.62
+	if settings:UI.traces(root)
+	if home and not settings:
+		var art:=TextureRect.new()
+		var office:=AtlasTexture.new()
+		office.atlas=preload("res://assets/oficina/vista.png")
+		office.region=Rect2(0,0,896,516)
+		art.texture=office
+		var cutout:=ShaderMaterial.new()
+		cutout.shader=preload("res://assets/ui/island.gdshader")
+		art.material=cutout
+		art.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		art.position=Vector2(470,55)
+		art.size=Vector2(790,455)
+		root.add_child(art)
+		bg.color=Color("101832")
+		var actor:=AnimatedSprite2D.new()
+		actor.sprite_frames=preload("res://assets/oficina/alex_ti.tres")
+		actor.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+		actor.scale=Vector2(3,3)
+		var pad:=Panel.new()
+		pad.add_theme_stylebox_override("panel",UI.box("screen"))
+		pad.position=Vector2(736,607)
+		pad.size=Vector2(258,91)
+		root.add_child(pad)
+		actor.position=Vector2(865,582)
+		actor.animation="reposo_sureste"
+		if P.values.motion:actor.play()
+		root.add_child(actor)
+		label(root,tr2("ALEX   /   SOPORTE TI","ALEX   /   IT SUPPORT"),16,MINT).position=Vector2(786,659)
+	var panel:=PanelContainer.new()
+	panel.add_theme_stylebox_override("panel",UI.box("screen"))
+	panel.position=Vector2(156,40) if settings else (Vector2(50,210 if compact else 121) if home else Vector2(436,148))
+	panel.custom_minimum_size=Vector2(968,640) if settings else Vector2(420,300 if compact else (478 if home else 424))
+	root.add_child(panel)
+	var margin:=MarginContainer.new()
+	for edge in ["left","right","top","bottom"]:margin.add_theme_constant_override("margin_"+edge,20)
+	panel.add_child(margin)
+	page=VBoxContainer.new()
+	page.add_theme_constant_override("separation",12)
+	margin.add_child(page)
+
+func show_home() -> void:
+	game=null
+	home=true
+	paused=false
+	section=-1
+	frame()
+	var brand:=HBoxContainer.new()
+	brand.add_theme_constant_override("separation",18)
+	page.add_child(brand)
+	var monitor:=TextureRect.new()
+	monitor.texture=UI.BOOT
+	monitor.stretch_mode=TextureRect.STRETCH_KEEP_CENTERED
+	brand.add_child(monitor)
+	var words:=VBoxContainer.new()
+	words.add_theme_constant_override("separation",-9)
+	brand.add_child(words)
+	label(words,"CRITICAL",36)
+	label(words,"SHIFT: TI",36,MINT)
+	UI.heading(page,UI.Glyph.CASE,tr2("MESA DE AYUDA","SERVICE DESK"))
+	var state=JSON.parse_string(FileAccess.get_file_as_string(SAVE)) if FileAccess.file_exists(SAVE) else null
+	var valid:bool=state is Array and state.size()>=8 and int(state[0]) in range(1,6) and int(state[1]) in range(4)
+	var subtitle:=tr2("Primer turno disponible","First shift available")
+	if valid:subtitle="%s   ·   %s %d/5"%[preload("res://assets/oficina/sedes.gd").FIRMS[int(state[1])].name,tr2("Día","Day"),state[0]]
+	label(page,subtitle,17,SOFT)
+	var next:=button(page,tr2("Continuar","Continue"),launch.bind(false),valid,UI.Glyph.PLAY)
+	next.disabled=not valid
+	var begin:=button(page,tr2("Nueva partida","New game"),confirm.bind(valid or FileAccess.file_exists(SAVE)),not valid,UI.Glyph.PLUS)
+	button(page,tr2("Configuración","Settings"),settings,false,UI.Glyph.SETTINGS)
+	button(page,tr2("Salir","Quit"),quit_game,false,UI.Glyph.EXIT)
+	if valid:next.grab_focus()
+	else:begin.grab_focus()
+
+func confirm(exists:bool) -> void:
+	if not exists:
+		launch(true)
+		return
+	frame(false,true)
+	label(page,tr2("Nueva partida","New game"),31,MINT)
+	label(page,tr2("Se reemplazará el progreso guardado.\n¿Quieres volver al primer día?","This will replace your saved progress.\nStart again from day one?"),17)
+	button(page,tr2("Cancelar","Cancel"),show_home,true,UI.Glyph.CANCEL).grab_focus()
+	button(page,tr2("Reiniciar carrera","Restart career"),launch.bind(true),false,UI.Glyph.PLUS)
+
+func launch(reset:bool) -> void:
+	P.fresh=reset
+	clear_view()
+	home=false
+	get_tree().change_scene_to_file(GAME)
+
+func pause_game(current:Node) -> void:
+	game=current
+	home=false
+	restore_focus=get_viewport().gui_get_focus_owner()
+	paused=true
+	get_tree().paused=true
+	pause_view()
+
+func pause_view() -> void:
+	section=-1
+	frame()
+	UI.heading(page,UI.Glyph.PAUSE,"CRITICAL SHIFT: TI")
+	label(page,tr2("Turno en pausa","Shift paused"),35)
+	label(page,"%s   ·   %s %d/5"%[game.FIRMS[game.company].name,tr2("Día","Day"),game.day],17,SOFT)
+	button(page,tr2("Reanudar","Resume"),resume,true,UI.Glyph.PLAY).grab_focus()
+	button(page,tr2("Configuración","Settings"),settings,false,UI.Glyph.SETTINGS)
+	button(page,tr2("Guardar y volver al menú","Save and return to menu"),return_home,false,UI.Glyph.SAVE)
+	button(page,tr2("Guardar y salir","Save and quit"),quit_game,false,UI.Glyph.EXIT)
+
+func resume() -> void:
+	clear_view()
+	paused=false
+	get_tree().paused=false
+	if is_instance_valid(restore_focus):restore_focus.grab_focus()
+
+func return_home() -> void:
+	game.save()
+	clear_view()
+	get_tree().paused=false
+	paused=false
+	get_tree().change_scene_to_file(HOME)
+	show_home()
+
+func quit_game() -> void:
+	if paused:game.save()
+	get_tree().quit()
+
+func settings() -> void:
+	previous=P.values.duplicate(true)
+	options(0)
+
+func row(text:String) -> HBoxContainer:
+	var line:=HBoxContainer.new()
+	line.custom_minimum_size.y=48
+	page.add_child(line)
+	label(line,text,18).custom_minimum_size.x=438
+	return line
+
+func slider(text:String,key:String) -> void:
+	var box:=row(text)
+	var s:=HSlider.new()
+	s.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	s.custom_minimum_size.x=360
+	s.add_theme_stylebox_override("slider",UI.solid(Color("344464"),4))
+	s.add_theme_stylebox_override("grabber_area",UI.solid(MINT,4))
+	s.add_theme_stylebox_override("grabber_area_highlight",UI.solid(Color("ffcb71"),4))
+	s.value=P.values[key]
+	box.add_child(s)
+	var amount:=label(box,str(int(s.value))+" %",17,MINT)
+	s.value_changed.connect(func(x):
+		P.values[key]=int(x)
+		amount.text=str(int(x))+" %"
+		P.audio()
+		if key=="fx":preview()
+	)
+
+func preview() -> void:
+	if has_node("Preview"):return
+	var player:=AudioStreamPlayer.new()
+	player.name="Preview"
+	add_child(player)
+	player.bus="Effects"
+	player.stream=preload("res://assets/oficina/tecla.wav")
+	player.finished.connect(player.queue_free)
+	player.play()
+
+func select(text:String,key:String,values:Array,titles:Array) -> void:
+	var box:=row(text)
+	var field:=OptionButton.new()
+	field.custom_minimum_size.x=360
+	field.add_theme_font_size_override("font_size",17)
+	field.add_theme_stylebox_override("normal",UI.box("key",7))
+	field.add_theme_stylebox_override("hover",UI.box("hover",7))
+	for item in titles:field.add_item(item)
+	field.select(values.find(P.values[key]))
+	if key=="size":
+		size_selector=field
+		field.disabled=P.values.full
+	box.add_child(field)
+	field.item_selected.connect(func(i):
+		P.values[key]=values[i]
+		if key=="en":options(section)
+		if key=="full":size_selector.disabled=P.values.full
+		if key=="mute":P.audio()
+	)
+
+func options(tab:int) -> void:
+	section=tab
+	frame(true)
+	UI.heading(page,UI.Glyph.SETTINGS,tr2("CONFIGURACIÓN","SETTINGS"))
+	var tabs:=HBoxContainer.new()
+	page.add_child(tabs)
+	var titles:=["General","Audio",tr2("Gráficos","Graphics"),tr2("Pantalla","Display"),tr2("Teclas","Keys")]
+	for i in titles.size():
+		var b:=button(tabs,titles[i],options.bind(i),i==tab,[UI.Glyph.INFO,UI.Glyph.SOUND,UI.Glyph.MONITOR,UI.Glyph.WINDOW,UI.Glyph.KEYS][i])
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		if i==tab:b.grab_focus()
+	match tab:
+		0:
+			select(tr2("Idioma","Language"),"en",[false,true],["Español","English"])
+			label(page,tr2("El idioma se aplica a la carrera, los diálogos y los comandos.","Language applies to the career, dialogue and commands."),16,SOFT)
+		1:
+			select(tr2("Silenciar juego","Mute game"),"mute",[false,true],[tr2("No","Off"),tr2("Sí","On")])
+			slider(tr2("Volumen general","Master volume"),"master")
+			slider(tr2("Efectos y pasos","Effects and footsteps"),"fx")
+			slider(tr2("Ambiente de oficina","Office ambience"),"ambient")
+			button(page,tr2("Probar sonido","Test sound"),preview,false,UI.Glyph.SOUND)
+		2:
+			select(tr2("Límite de FPS","Frame rate cap"),"fps",[30,60,120,0],["30","60","120",tr2("Sin límite","Unlimited")])
+			select(tr2("Sincronización vertical","Vertical sync"),"sync",[true,false],[tr2("Sí","On"),tr2("No","Off")])
+			select(tr2("Zoom de cámara","Camera zoom"),"zoom",[1.3,1.7,2.0,2.5],["130%","170%","200%","250%"])
+			select(tr2("Animación ambiental","Ambient motion"),"motion",[true,false],[tr2("Sí","On"),tr2("No","Off")])
+		3:
+			select(tr2("Modo de pantalla","Display mode"),"full",[false,true],[tr2("Ventana","Windowed"),tr2("Pantalla completa","Fullscreen")])
+			select(tr2("Tamaño de ventana","Window size"),"size",[0,1,2,3],["960 × 540","1280 × 720","1600 × 900","1920 × 1080"])
+			label(page,display_status(),16,MINT)
+			var msg:=tr2("La ventana se ajusta al espacio disponible. Pantalla completa usa la resolución del monitor.","Window size fits the available desktop. Fullscreen uses the monitor resolution.")
+			if P.embedded():msg=tr2("Godot controla la ventana integrada. Desactiva la integración en Juego para cambiar el tamaño.","Godot controls the embedded window. Disable embedding in Game to resize it.")
+			label(page,msg,16,SOFT)
+		4:
+			keys_view()
+	if tab!=4:
+		var spacer:=Control.new()
+		spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		page.add_child(spacer)
+		var preview_box:=PanelContainer.new()
+		preview_box.add_theme_stylebox_override("panel",UI.box("slot",10))
+		page.add_child(preview_box)
+		var tip:=HBoxContainer.new()
+		tip.add_theme_constant_override("separation",16)
+		preview_box.add_child(tip)
+		var screen:=TextureRect.new()
+		screen.custom_minimum_size=Vector2(68,68)
+		screen.texture=UI.BOOT
+		screen.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		screen.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tip.add_child(screen)
+		var tips:=[tr2("Puedes cambiar de idioma sin perder las pistas del caso.","Switch languages without losing the clues in your case."),
+			tr2("Los pasos y las alertas usan el volumen de efectos.","Footsteps and ticket alerts use the effects volume."),
+			tr2("Reduce el zoom para ver más puestos y pasillos.","Zoom out to see more desks and corridors."),
+			tr2("El tamaño de ventana se aplica al salir de pantalla completa.","Window size applies when you leave fullscreen.")]
+		label(tip,tips[tab],17,WHITE)
+	var actions:=HBoxContainer.new()
+	actions.alignment=BoxContainer.ALIGNMENT_END
+	actions.add_theme_constant_override("separation",12)
+	page.add_child(actions)
+	button(actions,tr2("Cancelar","Cancel"),cancel,false,UI.Glyph.CANCEL).custom_minimum_size.x=145
+	button(actions,tr2("Aplicar y volver","Apply and return"),apply_settings,true,UI.Glyph.CHECK).custom_minimum_size.x=205
+
+func keys_view() -> void:
+	var scroll:=ScrollContainer.new()
+	scroll.follow_focus=true
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	page.add_child(scroll)
+	var grid:=GridContainer.new()
+	bindings_grid=grid
+	grid.columns=4
+	grid.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation",16)
+	scroll.add_child(grid)
+	var labels:=[tr2("Arriba","Up"),tr2("Abajo","Down"),tr2("Izquierda","Left"),tr2("Derecha","Right"),tr2("Correr","Run"),tr2("Interactuar","Interact"),tr2("Manual","Handbook"),tr2("Notas","Notes")]
+	for i in P.DEFAULT.size():
+		var title:String=labels[i] if i<8 else tr2("Herramienta ","Tool ")+str(i-7)
+		label(grid,title,16).custom_minimum_size.x=163
+		var b:=button(grid,P.key(i),bind_key.bind(i))
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size=Vector2(210,35)
+		b.add_theme_font_size_override("font_size",15)
+	var reset:=button(grid,tr2("Restablecer","Reset"),reset_keys)
+	reset.custom_minimum_size.y=35
+	reset.add_theme_font_size_override("font_size",15)
+	label(page,tr2("Esc cancela. Una tecla ocupada intercambia las dos acciones.","Esc cancels. Assigning a used key swaps the two actions."),15,SOFT)
+
+func bind_key(index:int) -> void:
+	pending=index
+	capture=bindings_grid.get_child(index*2+1)
+	capture.text=tr2("Pulsa una tecla…","Press a key…")
+
+func reset_keys() -> void:
+	P.values["keys"]=P.DEFAULT.duplicate()
+	options(4)
+
+func display_status() -> String:
+	var actual:=DisplayServer.window_get_size()
+	var full:=DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	var mode:=tr2("Pantalla completa","Fullscreen") if full else tr2("Ventana","Windowed")
+	if P.embedded():mode=tr2("Integrado en Godot","Embedded in Godot")
+	return "%s   ·   %d × %d"%[mode,actual.x,actual.y]
+
+func apply_settings() -> void:
+	var old_mode:=DisplayServer.window_get_mode()
+	var full:=old_mode in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	var display:bool=section==3 or previous.full!=P.values.full or previous["size"]!=P.values["size"] or full!=P.values.full
+	P.apply(display)
+	var saved:=P.persist()
+	if paused:game.refresh_options(previous.en!=P.values.en or previous["keys"]!=P.values["keys"])
+	back()
+	var target:=root
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(target) or target!=root:return
+	var message:=tr2("Configuración guardada","Settings saved")+"    /    "+display_status()
+	if not saved:message=tr2("Ajustes aplicados solo por esta sesión. Error al guardar.","Applied for this session only. Could not save settings.")
+	var toast:=label(root,message,16,MINT if saved else Color("ff958c"))
+	toast.add_theme_stylebox_override("normal",UI.box("screen",10))
+	toast.position=Vector2(20,16)
+	toast.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var timer:=get_tree().create_timer(4.0)
+	timer.timeout.connect(toast.queue_free)
+
+func cancel() -> void:
+	P.values=previous
+	P.apply()
+	back()
+
+func back() -> void:
+	if paused:pause_view()
+	else:show_home()
+
+func _input(event:InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:return
+	var code:int=event.keycode
+	if pending>=0:
+		get_viewport().set_input_as_handled()
+		if code!=KEY_ESCAPE:
+			if code in [KEY_NONE,KEY_ALT,KEY_META,KEY_ENTER,KEY_TAB,KEY_SPACE,KEY_LEFT,KEY_DOWN,KEY_UP,KEY_RIGHT]:
+				capture.text=tr2("Reservada · otra tecla","Reserved · retry")
+				return
+			var bindings:Array=P.values["keys"]
+			var other:=bindings.find(code)
+			if other>=0:bindings[other]=bindings[pending]
+			bindings[pending]=code
+		options(4)
+		return
+	if code!=KEY_ESCAPE:return
+	if section>=0:cancel()
+	elif paused:resume()
+	elif home:show_home()
+	else:
+		var current=get_tree().current_scene
+		if current==null or current.scene_file_path!=GAME or current.terminal_open:return
+		pause_game(current)
+	get_viewport().set_input_as_handled()
