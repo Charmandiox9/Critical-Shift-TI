@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="24" viewBox="0 0 480 24">
+<path transform="translate(0 0)" stroke="white" fill="white" stroke-width="2" d="M4 3v18l15-9Z"/>
+<path transform="translate(24 0)" stroke="white" fill="white" stroke-width="2" d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7Z"/>
+<path transform="translate(48 0)" stroke="white" fill="none" stroke-width="2" d="M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-9 0v6"/>
+<path transform="translate(72 0)" stroke="white" fill="none" stroke-width="2" d="M12 3H4v18h8M9 12h12l-5-5m5 5-5 5"/>
+<path transform="translate(96 0)" stroke="white" fill="none" stroke-width="2" d="M2 8h5l5-5v18l-5-5H2zM15 8l3 4-3 4M18 4l4 8-4 8"/>
+<path transform="translate(120 0)" stroke="white" fill="none" stroke-width="2" d="M2 4h20v13H2zM8 21h8m-4-4v4M6 8l4 3-4 3m6 0h5"/>
+<path transform="translate(144 0)" stroke="white" fill="none" stroke-width="2" d="M2 4h20v16H2zM2 9h20M5 6h2m2 0h2"/>
+<path transform="translate(168 0)" stroke="white" fill="none" stroke-width="2" d="M2 5h20v14H2zM5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M7 15h10"/>
+<path transform="translate(192 0)" stroke="white" fill="none" stroke-width="2" d="M3 12l6 6L21 5"/>
+<path transform="translate(216 0)" stroke="white" fill="none" stroke-width="2" d="M5 5l14 14M5 19L19 5"/>
+<path transform="translate(240 0)" stroke="white" fill="none" stroke-width="2" d="M3 3h18v14H10l-5 4v-4H3zM7 8h10M7 12h6"/>
+<path transform="translate(264 0)" stroke="white" fill="none" stroke-width="2" d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/>
+<path transform="translate(288 0)" stroke="white" fill="none" stroke-width="2" d="M3 6h18v15H3zM8 6V3h8v3M3 12h18m-10 0v3h2v-3"/>
+<path transform="translate(312 0)" stroke="white" fill="white" stroke-width="2" d="M4 3h5v18H4zm11 0h5v18h-5z"/>
+<path transform="translate(336 0)" stroke="white" fill="none" stroke-width="2" d="M2 4l7 7-7 7m10 0h10"/>
+<path transform="translate(360 0)" stroke="white" fill="none" stroke-width="2" d="M5 12h15m-6-6 6 6-6 6"/>
+<path transform="translate(384 0)" stroke="white" fill="none" stroke-width="2" d="M4 5h16v15H4zM8 5V2m8 3V2M4 10h16M8 14h8"/>
+<path transform="translate(408 0)" stroke="white" fill="none" stroke-width="2" d="M4 4h14l3 3v14H3V4zM8 4v6h8V4M8 21v-7h8v7"/>
+<path transform="translate(432 0)" stroke="white" fill="none" stroke-width="2" d="M2 7l6-4 8 4 6-4v14l-6 4-8-4-6 4zM8 3v14m8-10v14"/>
+<path transform="translate(456 0)" stroke="white" fill="none" stroke-width="2" d="M3 5h18v14H3zM7 9h10M7 13h5"/>
+</svg>
