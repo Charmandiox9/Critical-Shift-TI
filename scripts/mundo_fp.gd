@@ -175,11 +175,16 @@ func _place_marker(view:Vector2) -> void:
 
 # Aquí el «!» no se ve a través de las paredes: para eso está la marca.
 func break_down(c:Vector2i) -> void:
+	# Va por encima del mueble, y la luz por delante: dentro de un rack no se verían.
+	var top:=1.3
+	for mesh in _gear[c].find_children("*","MeshInstance3D",true,false):
+		top=maxf(top,(mesh.get_parent().transform*mesh.transform*mesh.get_aabb()).end.y)
 	super(c)
+	_alarms[c].position.z=0.8
 	for sign in _alarms[c].find_children("*","Label3D",true,false):
 		sign.no_depth_test=false
 		sign.pixel_size*=0.45
-		sign.position.y=0.05
+		sign.position=Vector3(0,minf(top+0.25,TALL-0.25)-1.5,-0.8)
 
 func point_to(c:Vector2i,key:String) -> void:
 	super(c,key)

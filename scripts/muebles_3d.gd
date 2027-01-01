@@ -19,7 +19,11 @@ const MINT=Color("72f0cd")
 const FEET={"nexo_mesa":Vector2(1.3,0.7),"soporte":Vector2(1.3,0.7),"nexo_jardin":Vector2(1.3,0.7),
 	"nexo_biblio":Vector2(1.1,0.45),"nexo_butaca":Vector2(0.95,0.9),"nexo_cafe":Vector2(1.25,0.65),
 	"nexo_copias":Vector2(0.95,0.75),"nexo_recepcion":Vector2(1.5,0.85),"nexo_turnos":Vector2(0.6,0.5),
-	"cajas":Vector2(1.05,0.75),"gerencia":Vector2(1.5,0.8),"reunion":Vector2(1.5,1.3)}
+	"cajas":Vector2(1.05,0.75),"gerencia":Vector2(1.5,0.8),"reunion":Vector2(1.5,1.3),
+	"ruta_palet":Vector2(1.3,1.15),"ruta_cinta":Vector2(1.6,0.85),"ruta_estante":Vector2(1.3,0.65),
+	"ruta_carro":Vector2(1.25,0.7),"ruta_bascula":Vector2(0.95,0.95),"ruta_control":Vector2(1.4,0.75),
+	"ruta_barrera":Vector2(1.5,0.35),"ruta_mapa":Vector2(1.3,0.3),"banco":Vector2(1.45,0.75),
+	"impresora":Vector2(0.8,0.65),"rack":Vector2(0.8,0.85),"switch":Vector2(0.8,0.85)}
 # Mallas y materiales compartidos: Godot dibuja juntos los que se repiten.
 static var _boxes:Dictionary={}
 static var _paints:Dictionary={}
@@ -68,20 +72,36 @@ static func make(asset:String) -> Node3D:
 		"muro_der":wall(root,true,false)
 		"ventana_izq":wall(root,false,true)
 		"ventana_der":wall(root,true,true)
-		_:block(root,asset)
+		_:
+			# Se carga aquí porque ese guion hereda de este.
+			if not load("res://scripts/muebles_ruta.gd").build(root,asset):block(root,asset)
 	bake(root,true)
 	return root
 
 # Une las cajas opacas en una sola malla con el color en los vértices: se dibujan de una vez.
-# Vidrios, pantallas y luces quedan aparte. Con deep incluye también los grupos internos.
+# Las luces se unen por color; vidrios y pantallas quedan aparte. Con deep incluye los grupos internos.
 static func bake(root:Node3D,deep:bool) -> void:
+	if not _paints.has("vertices"):
+		var coat:=StandardMaterial3D.new()
+		coat.vertex_color_use_as_albedo=true
+		coat.vertex_color_is_srgb=true
+		coat.roughness=0.85
+		_paints["vertices"]=coat
+	var groups:={}
+	for node in root.find_children("*","MeshInstance3D",deep,false):
+		var m:=node.material_override as StandardMaterial3D
+		if m==null or m.albedo_color.a<1.0 or m.roughness<0.8:continue
+		var coat:StandardMaterial3D=m if m.emission_enabled else _paints["vertices"]
+		if not groups.has(coat):groups[coat]=[]
+		groups[coat].append(node)
+	for coat in groups:_merge(root,groups[coat],coat)
+
+static func _merge(root:Node3D,nodes:Array,coat:StandardMaterial3D) -> void:
 	var points:=PackedVector3Array()
 	var normals:=PackedVector3Array()
 	var colors:=PackedColorArray()
 	var order:=PackedInt32Array()
-	for node in root.find_children("*","MeshInstance3D",deep,false):
-		var m:=node.material_override as StandardMaterial3D
-		if m==null or m.emission_enabled or m.albedo_color.a<1.0 or m.roughness<0.8:continue
+	for node in nodes:
 		var place:Transform3D=node.transform
 		var up:Node=node.get_parent()
 		while up!=root:
@@ -93,11 +113,10 @@ static func bake(root:Node3D,deep:bool) -> void:
 		normals.append_array(Transform3D(place.basis.inverse().transposed(),Vector3.ZERO)*data[Mesh.ARRAY_NORMAL])
 		var tint:=PackedColorArray()
 		tint.resize(points.size()-base)
-		tint.fill(m.albedo_color)
+		tint.fill(node.material_override.albedo_color)
 		colors.append_array(tint)
 		for i in data[Mesh.ARRAY_INDEX]:order.append(base+i)
 		node.free()
-	if points.is_empty():return
 	for i in normals.size():normals[i]=normals[i].normalized()
 	var arrays:=[]
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -107,15 +126,9 @@ static func bake(root:Node3D,deep:bool) -> void:
 	arrays[Mesh.ARRAY_INDEX]=order
 	var mesh:=ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	if not _paints.has("vertices"):
-		var coat:=StandardMaterial3D.new()
-		coat.vertex_color_use_as_albedo=true
-		coat.vertex_color_is_srgb=true
-		coat.roughness=0.85
-		_paints["vertices"]=coat
 	var whole:=MeshInstance3D.new()
 	whole.mesh=mesh
-	whole.material_override=_paints["vertices"]
+	whole.material_override=coat
 	root.add_child(whole)
 
 static func legs(root:Node3D,w:float,d:float,h:float,color:Color) -> void:

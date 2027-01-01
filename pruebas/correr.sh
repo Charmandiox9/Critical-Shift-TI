@@ -7,7 +7,7 @@ mkdir -p "$base-compila"
 APPDATA="$base-compila" timeout 30 "${GODOT:-godot}" --headless --path . --quit-after 2 > "$base-compila.log" 2>&1
 if grep -E 'Parse Error|Compile Error|Failed to load script' "$base-compila.log"; then exit 1; fi
 pids=()
-parts="0 1 2 3 reglas 0-3d reglas-3d 0-fp reglas-fp"
+parts="0 1 2 3 reglas 0-3d reglas-3d 0-fp reglas-fp 1-3d 1-fp"
 for part in $parts; do
   mkdir -p "$base-$part"
   APPDATA="$base-$part" timeout 60 "${GODOT:-godot}" --headless --path . --script res://pruebas/reglas.gd -- ${part//-/ } > "$base-$part.log" 2>&1 &
