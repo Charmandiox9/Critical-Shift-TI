@@ -23,11 +23,15 @@ const FEET={"nexo_mesa":Vector2(1.3,0.7),"soporte":Vector2(1.3,0.7),"nexo_jardin
 	"ruta_palet":Vector2(1.3,1.15),"ruta_cinta":Vector2(1.6,0.85),"ruta_estante":Vector2(1.3,0.65),
 	"ruta_carro":Vector2(1.25,0.7),"ruta_bascula":Vector2(0.95,0.95),"ruta_control":Vector2(1.4,0.75),
 	"ruta_barrera":Vector2(1.5,0.35),"ruta_mapa":Vector2(1.3,0.3),"banco":Vector2(1.45,0.75),
-	"impresora":Vector2(0.8,0.65),"rack":Vector2(0.8,0.85),"switch":Vector2(0.8,0.85)}
+	"impresora":Vector2(0.8,0.65),"rack":Vector2(0.8,0.85),"switch":Vector2(0.8,0.85),
+	"prisma_mesa":Vector2(1.4,0.75),"prisma_camara":Vector2(0.9,0.7),"prisma_foco":Vector2(0.8,0.7),
+	"prisma_altavoz":Vector2(0.72,0.62),"prisma_mezcla":Vector2(1.4,0.75),"prisma_neon":Vector2(1.2,0.4),
+	"prisma_sofa":Vector2(1.45,0.85),"prisma_panel":Vector2(1.2,0.44)}
 # Mallas y materiales compartidos: Godot dibuja juntos los que se repiten.
 static var _boxes:Dictionary={}
 static var _paints:Dictionary={}
 static var _sizes:Dictionary={}
+static var _models:Dictionary={}
 
 static func paint(color:Color,rough:=0.85) -> StandardMaterial3D:
 	var key:=color.to_html()+str(rough)
@@ -51,8 +55,41 @@ static func box(parent:Node3D,size:Vector3,at:Vector3,color:Color,rough:=0.85) -
 	parent.add_child(node)
 	return node
 
-static func make(asset:String) -> Node3D:
+# Cada modelo se arma una sola vez; las copias reutilizan sus mallas.
+static func once(key:String,maker:Callable) -> Node3D:
+	if not _models.has(key):
+		var first:=Node3D.new()
+		maker.call(first)
+		bake(first,true)
+		var parts:=[]
+		for node in first.find_children("*","MeshInstance3D",true,false):
+			parts.append([node.mesh,node.material_override,_inside(first,node),node.cast_shadow])
+		_models[key]=[first.transform,parts]
+		first.free()
 	var root:=Node3D.new()
+	root.transform=_models[key][0]
+	for part in _models[key][1]:
+		var node:=MeshInstance3D.new()
+		node.mesh=part[0]
+		node.material_override=part[1]
+		node.transform=part[2]
+		node.cast_shadow=part[3]
+		root.add_child(node)
+	return root
+
+# Posición de una pieza respecto de la raíz del modelo.
+static func _inside(root:Node3D,node:Node3D) -> Transform3D:
+	var place:=node.transform
+	var up:Node=node.get_parent()
+	while up!=root:
+		place=up.transform*place
+		up=up.get_parent()
+	return place
+
+static func make(asset:String) -> Node3D:
+	return once(asset,_shape.bind(asset))
+
+static func _shape(root:Node3D,asset:String) -> void:
 	match asset:
 		"nexo_mesa":oak_desk(root)
 		"soporte":tech_desk(root)
@@ -73,10 +110,8 @@ static func make(asset:String) -> Node3D:
 		"ventana_izq":wall(root,false,true)
 		"ventana_der":wall(root,true,true)
 		_:
-			# Se carga aquí porque ese guion hereda de este.
-			if not load("res://scripts/muebles_ruta.gd").build(root,asset):block(root,asset)
-	bake(root,true)
-	return root
+			# Se cargan aquí porque esos guiones heredan de este.
+			if not ["ruta","prisma"].any(func(firm):return load("res://scripts/muebles_%s.gd"%firm).build(root,asset)):block(root,asset)
 
 # Une las cajas opacas en una sola malla con el color en los vértices: se dibujan de una vez.
 # Las luces se unen por color; vidrios y pantallas quedan aparte. Con deep incluye los grupos internos.
@@ -102,11 +137,7 @@ static func _merge(root:Node3D,nodes:Array,coat:StandardMaterial3D) -> void:
 	var colors:=PackedColorArray()
 	var order:=PackedInt32Array()
 	for node in nodes:
-		var place:Transform3D=node.transform
-		var up:Node=node.get_parent()
-		while up!=root:
-			place=up.transform*place
-			up=up.get_parent()
+		var place:=_inside(root,node)
 		var data:Array=node.mesh.surface_get_arrays(0)
 		var base:=points.size()
 		points.append_array(place*data[Mesh.ARRAY_VERTEX])

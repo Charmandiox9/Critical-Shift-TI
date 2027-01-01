@@ -219,10 +219,7 @@ func _panel(at:Vector3,along_x:bool,kind:String) -> Node3D:
 	var body:=StaticBody3D.new()
 	_props.add_child(body)
 	body.position=at
-	var model:=Node3D.new()
-	body.add_child(model)
-	Props.panel(model,not along_x,kind,TALL)
-	Props.bake(model,false)
+	body.add_child(Props.once("panel %s %s"%[kind,along_x],Props.panel.bind(not along_x,kind,TALL)))
 	if kind!="dintel":_hit(body,Vector3(1.0,TALL,0.2) if along_x else Vector3(0.2,TALL,1.0))
 	return body
 
