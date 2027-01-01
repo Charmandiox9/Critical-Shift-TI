@@ -3,20 +3,18 @@ shader_type spatial;
 #include "res://assets/oficina/ruido.gdshaderinc"
 uniform int kind = 0;
 uniform vec3 tint : source_color = vec3(0.7);
+uniform float relief = 1.0;
 varying vec3 place;
+varying vec3 facing;
 
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = mat3(MODEL_MATRIX) * NORMAL;
 }
 
-void fragment() {
-	// Las casillas están centradas en números enteros. 32 píxeles por casilla.
-	float near = closeness(place.xz);
-	vec2 p = floor((place.xz + 0.5) * 32.0) / 32.0;
-	float shade = 1.0;
-	float rough = (kind == 2 || kind == 4) ? 0.55 : 0.9;
-	// Desgaste amplio, que cruza las casillas y rompe la repetición.
-	float wear = layers(p * 0.6) - 0.5;
+// Claridad de un píxel del dibujo. También sirve de altura: las juntas y la veta quedan hundidas.
+float tone(vec2 p, float near) {
+	float shade;
 	if (kind == 1 || kind == 7) {
 		// Tablones a lo largo de X, con juntas alternadas y veta propia en cada uno.
 		float plank = floor(p.y * 4.0);
@@ -41,7 +39,25 @@ void fragment() {
 		if (kind == 0 || kind == 5) shade += (hash(p * 32.0) - 0.5) * 0.06 * near;
 		if (f.x < 0.032 || f.y < 0.032) shade = 0.86;
 	}
-	shade *= 1.0 + wear * 0.3;
-	ALBEDO = tint * shade;
+	return shade;
+}
+
+void fragment() {
+	// Las casillas están centradas en números enteros. 32 píxeles por casilla.
+	float near = closeness(place.xz);
+	// Un paso mínimo hacia dentro evita que una junta caiga justo en el límite y titile.
+	vec2 p = (floor((place.xz + 0.5) * 32.0) + 0.01) / 32.0;
+	float shade = tone(p, near);
+	vec3 out_dir = normalize(facing);
+	if (near > 0.0 && abs(out_dir.y) > 0.5) {
+		// Pendiente entre este píxel y sus vecinos: la luz marca los bordes de juntas y vetas.
+		vec2 slope = vec2(tone(p + vec2(1.0 / 32.0, 0.0), near), tone(p + vec2(0.0, 1.0 / 32.0), near)) - shade;
+		out_dir = normalize(out_dir - vec3(slope.x, 0.0, slope.y) * 1.8 * relief * near);
+	}
+	NORMAL = normalize(mat3(VIEW_MATRIX) * out_dir);
+	// Desgaste amplio, que cruza las casillas y rompe la repetición.
+	float wear = layers(p * 0.6) - 0.5;
+	float rough = (kind == 2 || kind == 4) ? 0.55 : 0.9;
+	ALBEDO = tint * shade * (1.0 + wear * 0.3);
 	ROUGHNESS = clamp(rough - wear * 0.35, 0.35, 1.0);
 }
